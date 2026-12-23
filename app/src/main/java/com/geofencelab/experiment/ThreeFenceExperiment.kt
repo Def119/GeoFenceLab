@@ -8,7 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.SystemClock
+import com.geofencelab.probe.NotificationProbe
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
@@ -25,9 +25,6 @@ import kotlinx.coroutines.withContext
 
 private const val EARTH_RADIUS_METERS = 6_371_000.0
 private const val SPACING_METERS = 600.0
-private const val RADIUS_METERS = 150f
-private const val DWELL_MILLIS = 60_000
-private const val EXPIRATION_MILLIS = 30 * 60_000L
 
 internal fun fenceAttempts(trialId: String, latitude: Double, longitude: Double): List<FenceAttempt> {
     require(latitude in -80.0..80.0 && longitude in -180.0..180.0) {
@@ -49,60 +46,99 @@ internal fun hasBackgroundLocation(context: Context): Boolean =
     Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
         context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-internal class ThreeFenceExperiment(private val context: Context, private val dao: ExperimentDao) {
+internal class ThreeFenceExperiment(
+    private val context: Context,
+    private val dao: ExperimentDao,
+    private val clock: RecorderClock = AndroidRecorderClock,
+) {
+    suspend fun maintain() = operation.withLock {
+        dao.maintain(processId, clock.now().wallMillis - RETENTION_MILLIS)
+    }
+
     private val client = LocationServices.getGeofencingClient(context)
 
     @SuppressLint("MissingPermission")
-    suspend fun start(latitude: Double, longitude: Double) = withContext(NonCancellable + Dispatchers.IO) {
+    suspend fun start(latitude: Double, longitude: Double) = start(
+        fenceAttempts("fixture", latitude, longitude).map {
+            FenceDefinition(it.label, it.latitude, it.longitude, responsivenessSeconds = 0)
+        },
+    )
+
+    @SuppressLint("MissingPermission")
+    suspend fun start(fences: List<FenceDefinition>) = withContext(NonCancellable + Dispatchers.IO) {
         operation.withLock {
-            check(hasFineLocation(context) && hasBackgroundLocation(context)) {
-                "Grant precise and background location before registering fences."
+            check(RecorderCapabilities.read(context).ready) {
+                "Resolve the location and Play services requirements before registering fences."
             }
-            val trial = Trial(UUID.randomUUID().toString(), System.currentTimeMillis(), SystemClock.elapsedRealtime())
-            val attempts = fenceAttempts(trial.id, latitude, longitude)
+            val now = clock.now()
+            dao.maintain(processId, now.wallMillis - RETENTION_MILLIS)
+            val trial = Trial(UUID.randomUUID().toString(), now.wallMillis, now.elapsedMillis, processId = processId)
+            validateFences(fences)
+            val attempts = fences.mapIndexed { index, fence ->
+                FenceAttempt(
+                    requestId = "${trial.id}-$index", trialId = trial.id, label = fence.label,
+                    latitude = fence.latitude, longitude = fence.longitude, radiusMeters = fence.radiusMeters,
+                    transitions = fence.transitions, initialTriggers = fence.initialTriggers,
+                    dwellSeconds = fence.dwellSeconds, expiryMinutes = fence.expiryMinutes,
+                    responsivenessSeconds = fence.responsivenessSeconds,
+                )
+            }
             dao.begin(trial, attempts)
             val callback = callbackIntent(trial.id)
+            var registered = 0
             for (attempt in attempts) {
                 val fence = Geofence.Builder()
                     .setRequestId(attempt.requestId)
-                    .setCircularRegion(attempt.latitude, attempt.longitude, RADIUS_METERS)
-                    .setTransitionTypes(
-                        Geofence.GEOFENCE_TRANSITION_ENTER or
-                            Geofence.GEOFENCE_TRANSITION_DWELL or Geofence.GEOFENCE_TRANSITION_EXIT,
-                    )
-                    .setLoiteringDelay(DWELL_MILLIS)
-                    .setExpirationDuration(EXPIRATION_MILLIS)
+                    .setCircularRegion(attempt.latitude, attempt.longitude, attempt.radiusMeters.toFloat())
+                    .setTransitionTypes(attempt.transitions)
+                    .setLoiteringDelay(attempt.dwellSeconds * 1_000)
+                    .setExpirationDuration(attempt.expiryMinutes * 60_000L)
+                    .setNotificationResponsiveness(attempt.responsivenessSeconds * 1_000)
                     .build()
                 val request = GeofencingRequest.Builder()
-                    .setInitialTrigger(0)
+                    .setInitialTrigger(attempt.initialTriggers)
                     .addGeofence(fence)
                     .build()
                 val result = try {
                     client.addGeofences(request, callback).await()
+                    registered++
                     "Registered"
                 } catch (error: Exception) {
                     describe(error)
                 }
+                val completed = clock.now()
                 dao.updateAttempt(attempt.copy(
                     result = result,
-                    completedAtMillis = System.currentTimeMillis(),
-                    completedElapsedMillis = SystemClock.elapsedRealtime(),
+                    completedAtMillis = completed.wallMillis,
+                    completedElapsedMillis = completed.elapsedMillis,
                 ))
             }
+            val next = if (registered > 0) SessionState.ACTIVE else SessionState.INTERRUPTED
+            dao.updateTrial(trial.copy(state = trial.state.moveTo(next)))
         }
     }
 
     suspend fun stop() = withContext(NonCancellable + Dispatchers.IO) {
         operation.withLock {
             val trial = dao.activeTrial() ?: return@withLock
+            withContext(Dispatchers.Main.immediate) { NotificationProbe.stopTrial(trial.id) }
+            val stopping = if (trial.state == SessionState.STOPPING) trial else trial.copy(
+                state = trial.state.moveTo(SessionState.STOPPING), cleanupError = null,
+            )
+            dao.updateTrial(stopping)
             val callback = callbackIntent(trial.id)
             try {
                 client.removeGeofences(callback).await()
             } catch (error: Exception) {
-                dao.updateTrial(trial.copy(cleanupError = describe(error)))
+                dao.updateTrial(stopping.copy(state = stopping.state.moveTo(SessionState.INTERRUPTED), cleanupError = describe(error)))
                 return@withLock
             }
-            dao.updateTrial(trial.copy(stoppedAtMillis = System.currentTimeMillis(), cleanupError = null))
+            val now = clock.now()
+            dao.updateTrial(stopping.copy(
+                state = stopping.state.moveTo(SessionState.STOPPED),
+                stoppedAtMillis = now.wallMillis,
+                stoppedElapsedMillis = now.elapsedMillis.takeIf { trial.processId == processId },
+            ))
             callback.cancel()
         }
     }
@@ -121,7 +157,8 @@ internal class ThreeFenceExperiment(private val context: Context, private val da
         else -> error.javaClass.simpleName
     }
 
-    private companion object {
-        val operation = Mutex()
+    internal companion object {
+        private val operation = Mutex()
+        val processId: String = UUID.randomUUID().toString()
     }
 }

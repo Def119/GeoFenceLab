@@ -1,0 +1,220 @@
+package com.geofencelab
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.geofencelab.experiment.TimelineEvent
+import com.google.android.gms.location.GeofenceStatusCodes
+import org.json.JSONArray
+
+private const val HISTORY_PAGE_SIZE = 30
+private const val TIMELINE_PAGE_SIZE = 50
+private const val TRAIL_POINT_TARGET = 500
+
+@Composable
+internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit) {
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var visibleLimit by rememberSaveable { mutableIntStateOf(HISTORY_PAGE_SIZE) }
+    val id = selectedId
+    val back = { if (selectedId != null) selectedId = null else exit() }
+    BackHandler(onBack = back)
+
+    MaterialTheme {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
+                TextButton(onClick = back) { Text(if (id == null) "Back to recorder" else "Back to history") }
+                if (id == null) {
+                    val history by remember(visibleLimit) { model.history(visibleLimit) }
+                        .collectAsStateWithLifecycle(initialValue = null)
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        item {
+                            Text("Trial history", style = MaterialTheme.typography.headlineMedium)
+                            if (history?.isEmpty() == true) Text("No stopped trials yet.")
+                        }
+                        items(history.orEmpty().take(visibleLimit), key = { it.id }) { trial ->
+                            Column(
+                                Modifier.fillMaxWidth().clickable { selectedId = trial.id }.padding(vertical = 8.dp),
+                            ) {
+                                Text(formatTime(trial.startedAtMillis), style = MaterialTheme.typography.titleMedium)
+                                Text(trial.recordingProfile?.replace('_', ' ')?.lowercase() ?: "Fence monitoring")
+                            }
+                            HorizontalDivider()
+                        }
+                        if ((history?.size ?: 0) > visibleLimit) item {
+                            TextButton(onClick = { visibleLimit += HISTORY_PAGE_SIZE }) { Text("Show older trials") }
+                        }
+                    }
+                } else {
+                    key(id) { TrialReview(id, model) { selectedId = null } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () -> Unit) {
+    var page by rememberSaveable { mutableIntStateOf(0) }
+    var focused by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
+    var mapFocus by remember { mutableStateOf<String?>(null) }
+    val listState = rememberLazyListState()
+    val trial by remember(id) { model.closedTrial(id) }.collectAsStateWithLifecycle(initialValue = null)
+    val counts by remember(id) { model.historyCounts(id) }.collectAsStateWithLifecycle(initialValue = null)
+    val fences by remember(id) { model.historyFences(id) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val stride = ((counts?.fixes ?: 0) + TRAIL_POINT_TARGET - 1).div(TRAIL_POINT_TARGET).coerceAtLeast(1)
+    val trail by remember(id, stride) { model.historyTrail(id, stride) }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val events by remember(id, page) { model.historyTimeline(id, TIMELINE_PAGE_SIZE, page * TIMELINE_PAGE_SIZE) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val error by model.error.collectAsStateWithLifecycle()
+    val busy by model.busy.collectAsStateWithLifecycle()
+    val current = trial
+    val labels = remember(fences) { fences.associate { it.requestId to it.label } }
+    val maxPage = (counts?.total?.minus(1)?.coerceAtLeast(0) ?: 0) / TIMELINE_PAGE_SIZE
+
+    LaunchedEffect(maxPage) {
+        if (counts != null && page > maxPage) {
+            page = maxPage
+            focused = null
+        }
+    }
+    LaunchedEffect(page) { listState.scrollToItem(0) }
+    LaunchedEffect(mapFocus, events) {
+        val index = events.indexOfFirst { it.key == mapFocus }
+        if (index >= 0) {
+            listState.animateScrollToItem(index + 1)
+            mapFocus = null
+        }
+    }
+
+    if (current == null) {
+        Text("Trial details are loading or the trial is no longer available.")
+        return
+    }
+
+    // Keep the map visible while the paged event list scrolls.
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(formatTime(current.startedAtMillis), style = MaterialTheme.typography.titleLarge)
+        Text("Stopped ${current.stoppedAtMillis?.let(::formatTime).orEmpty()}")
+        counts?.let {
+            Text("Callback batches · Enter ${it.enter} · Exit ${it.exit} · Dwell ${it.dwell}")
+            Text("${it.errors} errors · ${it.unknown} unknown · ${it.fixes} fixes · ${it.notifications} notifications")
+        }
+        Text("Offline map · Tap a marker or an event")
+        TrialHistoryMap(fences, trail, events, focused) { event ->
+            focused = event.key
+            mapFocus = event.key
+        }
+        LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = { page--; focused = null }, enabled = page > 0) { Text("Newer") }
+                    Text("Events ${if (events.isEmpty()) 0 else page * TIMELINE_PAGE_SIZE + 1}–${page * TIMELINE_PAGE_SIZE + events.size}")
+                    TextButton(onClick = { page++; focused = null }, enabled = page < maxPage) { Text("Older") }
+                }
+                if (events.isEmpty()) Text("No events on this page.")
+            }
+            items(events, key = { it.key }) { event ->
+                val active = focused == event.key
+                Column(
+                    Modifier.fillMaxWidth().clickable { focused = if (active) null else event.key }
+                        .padding(vertical = 8.dp),
+                ) {
+                    Text(eventTitle(event, labels), color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    Text(formatTime(event.wallMillis), style = MaterialTheme.typography.bodySmall)
+                    if (active) EventDetails(event, labels)
+                }
+                HorizontalDivider()
+            }
+        }
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        TextButton(onClick = { confirming = true }, enabled = !busy) { Text("Delete trial") }
+    }
+
+    if (confirming) {
+        AlertDialog(
+            onDismissRequest = { confirming = false },
+            title = { Text("Delete this trial?") },
+            text = { Text("This removes its saved fixes, fence callbacks and notification metadata.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirming = false
+                    model.deleteHistory(id, onDeleted)
+                }) { Text("Delete trial") }
+            },
+            dismissButton = { TextButton(onClick = { confirming = false }) { Text("Cancel") } },
+        )
+    }
+}
+
+internal fun eventFenceIds(event: TimelineEvent): List<String> {
+    val ids = event.requestIds?.let(::JSONArray) ?: return emptyList()
+    return List(ids.length()) { ids.getString(it) }
+}
+
+private fun eventTitle(event: TimelineEvent, labels: Map<String, String>): String = when (event.source) {
+    "fix" -> if (event.mock == true) "Location fix · Mock" else "Location fix"
+    "notification" -> "${event.kind} #${event.notificationId} · ${event.packageName}"
+    else -> {
+        val name = event.errorCode?.let { "Fence error ${GeofenceStatusCodes.getStatusCodeString(it)}" }
+            ?: when (event.transition) {
+                1 -> "Fence enter"
+                2 -> "Fence exit"
+                4 -> "Fence dwell"
+                else -> "Unknown fence transition"
+            }
+        val fences = eventFenceIds(event).map { labels[it] ?: it }
+        if (fences.isEmpty()) name else "$name · ${fences.joinToString()}"
+    }
+}
+
+@Composable
+private fun EventDetails(event: TimelineEvent, labels: Map<String, String>) {
+    Text("Observed ${event.elapsedMillis} ms since boot")
+    val fixTime = event.fixWallMillis?.let(::formatTime)
+    if (event.source == "notification") {
+        fixTime?.let { Text("Notification posted $it") }
+        Text("No location is associated with this notification.")
+    } else {
+        fixTime?.let { Text("Fix time $it") }
+        if (event.latitude != null && event.longitude != null) {
+            Text("${event.latitude}, ${event.longitude}")
+        } else {
+            Text("No triggering location")
+        }
+        event.accuracy?.let { Text("Horizontal accuracy $it m") }
+        event.errorCode?.let { Text("Play services error $it") }
+        if (event.source == "fence") {
+            val fences = eventFenceIds(event)
+            if (fences.isNotEmpty()) Text("Fence IDs · ${fences.joinToString { labels[it]?.let { label -> "$label ($it)" } ?: it }}")
+        }
+    }
+}
