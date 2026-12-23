@@ -17,6 +17,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geofencelab.experiment.hasBackgroundLocation
 import com.geofencelab.experiment.hasFineLocation
+import com.geofencelab.probe.NotificationProbe
 
 class MainActivity : ComponentActivity() {
     private val model: ExperimentViewModel by viewModels()
@@ -38,7 +39,16 @@ class MainActivity : ComponentActivity() {
             val trial by model.trial.collectAsStateWithLifecycle()
             val busy by model.busy.collectAsStateWithLifecycle()
             val error by model.error.collectAsStateWithLifecycle()
+            val mockStatus by model.mockProbe.status.collectAsStateWithLifecycle()
+            val notificationStatus by NotificationProbe.status.collectAsStateWithLifecycle()
+            val observations by model.notificationObservations.collectAsStateWithLifecycle()
             ExperimentScreen(
+                mockStatus = mockStatus,
+                mockProbe = model.mockProbe,
+                notificationStatus = notificationStatus,
+                observations = observations,
+                openDeveloperOptions = { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
+                openNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                 trial = trial,
                 busy = busy,
                 error = error,
@@ -54,6 +64,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshPermissions()
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) model.mockProbe.stop()
     }
 
     private fun refreshPermissions() {

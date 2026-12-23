@@ -23,6 +23,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.geofencelab.experiment.CallbackBatch
+import com.geofencelab.probe.MockPointProbe
+import com.geofencelab.probe.MockPointStatus
+import com.geofencelab.probe.NotificationObservation
+import com.geofencelab.probe.NotificationProbeStatus
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
 import java.text.DateFormat
@@ -32,6 +36,12 @@ import org.json.JSONArray
 @Composable
 internal fun ExperimentScreen(
     trial: TrialDisplay?,
+    mockStatus: MockPointStatus,
+    mockProbe: MockPointProbe,
+    notificationStatus: NotificationProbeStatus,
+    observations: List<NotificationObservation>,
+    openDeveloperOptions: () -> Unit,
+    openNotificationAccess: () -> Unit,
     busy: Boolean,
     error: String?,
     precise: Boolean,
@@ -120,6 +130,14 @@ internal fun ExperimentScreen(
                         CallbackItem(batch, trial.attempts.associate { it.requestId to it.label })
                     }
                 }
+                item { MockPointControls(mockStatus, mockProbe, openDeveloperOptions) }
+                item { NotificationControls(notificationStatus, openNotificationAccess) }
+                items(
+                    observations.filter { notificationStatus.sessionId == null || it.sessionId == notificationStatus.sessionId },
+                    key = { "notification-${it.id}" },
+                ) { observation ->
+                    NotificationObservationItem(observation)
+                }
             }
         }
     }
@@ -144,4 +162,4 @@ private fun CallbackItem(batch: CallbackBatch, labels: Map<String, String>) {
     }
 }
 
-private fun formatTime(millis: Long): String = DateFormat.getDateTimeInstance().format(Date(millis))
+internal fun formatTime(millis: Long): String = DateFormat.getDateTimeInstance().format(Date(millis))

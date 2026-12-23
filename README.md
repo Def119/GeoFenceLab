@@ -25,3 +25,17 @@ Use `./gradlew` on macOS or Linux. The connected test requires an unlocked, ADB-
 4. Tap **Stop trial** after the observation window. If removal fails, check the reported result and retry. The latest trial remains available after Stop.
 
 Registration results and callback timestamps are saved in an app-private Room database. The prototype displays the latest trial.
+
+## Try the capability probes
+
+### Mock point
+
+Enable Android Developer options and select **GeoFenceLab** as the mock location app. Grant precise location if you want to use **Check fused fix**. In **Mock point**, enter a synthetic point and tap **Inject mock point**. **Check fused fix** reports whether the fused provider returned a mock or non-mock fix. Use **Stop mock mode** to end early. The probe also attempts cleanup after 30 seconds or when the activity goes into the background.
+
+A mock point can affect other apps that use fused location. If Stop cannot clear mock mode, retry it. If the app is interrupted and cannot finish cleanup, deselect GeoFenceLab in Developer options and verify normal location before relying on it.
+
+### Optional notification metadata
+
+Open Android notification access from the app, enable the GeoFenceLab listener and return to the app. Enter the target app's exact package name, then tap **Start notification observation**. Generate a notification from the selected app. GeoFenceLab records the package, event type, session-local ID and timestamps. Notification titles and text are excluded.
+
+Use **Stop notification observation** to end capture. It also ends at 100 events, after 10 minutes, or on listener disconnection. Revoking notification access does not affect fence registration or the mock point probe.

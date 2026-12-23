@@ -8,6 +8,8 @@ import com.geofencelab.experiment.ExperimentStore
 import com.geofencelab.experiment.FenceAttempt
 import com.geofencelab.experiment.ThreeFenceExperiment
 import com.geofencelab.experiment.Trial
+import com.geofencelab.probe.MockPointProbe
+import com.geofencelab.probe.NotificationProbe
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,7 +17,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,6 +33,7 @@ internal data class TrialDisplay(
 class ExperimentViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = ExperimentStore.open(application).experiment()
     private val experiment = ThreeFenceExperiment(application, dao)
+    internal val mockProbe = MockPointProbe(application)
     private val busyState = MutableStateFlow(false)
     private val errorState = MutableStateFlow<String?>(null)
 
@@ -48,6 +53,14 @@ class ExperimentViewModel(application: Application) : AndroidViewModel(applicati
         }
         .catch { errorState.value = "Could not read the saved trial (${it.javaClass.simpleName})." }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val notificationObservations = NotificationProbe.status
+        .map { it.sessionId }
+        .distinctUntilChanged()
+        .flatMapLatest(dao::notificationObservations)
+        .catch { errorState.value = "Could not read saved notification metadata." }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     internal fun start(latitude: String, longitude: String) {
         val lat = latitude.trim().toDoubleOrNull()

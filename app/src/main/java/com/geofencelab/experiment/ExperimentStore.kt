@@ -1,6 +1,7 @@
 package com.geofencelab.experiment
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
@@ -13,6 +14,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
+import com.geofencelab.probe.NotificationObservation
 import kotlinx.coroutines.flow.Flow
 
 @Entity
@@ -85,6 +87,18 @@ abstract class ExperimentDao {
     @Insert
     abstract suspend fun insertCallback(batch: CallbackBatch)
 
+    @Insert
+    abstract suspend fun insertObservation(observation: NotificationObservation)
+
+    @Query("""
+        SELECT * FROM NotificationObservation
+        WHERE sessionId = COALESCE(:sessionId, (
+            SELECT sessionId FROM NotificationObservation ORDER BY id DESC LIMIT 1
+        ))
+        ORDER BY id DESC
+    """)
+    abstract fun notificationObservations(sessionId: String?): Flow<List<NotificationObservation>>
+
     @Update
     abstract suspend fun updateTrial(trial: Trial)
 
@@ -100,8 +114,9 @@ abstract class ExperimentDao {
 }
 
 @Database(
-    entities = [Trial::class, FenceAttempt::class, CallbackBatch::class],
-    version = 1,
+    entities = [Trial::class, FenceAttempt::class, CallbackBatch::class, NotificationObservation::class],
+    version = 2,
+    autoMigrations = [AutoMigration(from = 1, to = 2)],
     exportSchema = true,
 )
 abstract class ExperimentStore : RoomDatabase() {
