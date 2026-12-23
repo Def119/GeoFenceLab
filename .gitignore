@@ -1,0 +1,17 @@
+/.gradle/
+**/build/
+/.idea/
+local.properties
+*.iml
+*.jks
+*.keystore
+*.apk
+*.aab
+.env
+.env.*
+/recordings/
+/exports/
+/private-fixtures/
+*.db
+*.db-*
+*.log

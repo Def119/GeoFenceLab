@@ -1,0 +1,235 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "43c18704202d5b6300b7e6b84b39291c",
+    "entities": [
+      {
+        "tableName": "Trial",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `startedAtMillis` INTEGER NOT NULL, `startedElapsedMillis` INTEGER NOT NULL, `stoppedAtMillis` INTEGER, `cleanupError` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMillis",
+            "columnName": "startedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedElapsedMillis",
+            "columnName": "startedElapsedMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stoppedAtMillis",
+            "columnName": "stoppedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cleanupError",
+            "columnName": "cleanupError",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "FenceAttempt",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`requestId` TEXT NOT NULL, `trialId` TEXT NOT NULL, `label` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `result` TEXT, `completedAtMillis` INTEGER, `completedElapsedMillis` INTEGER, PRIMARY KEY(`requestId`), FOREIGN KEY(`trialId`) REFERENCES `Trial`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "requestId",
+            "columnName": "requestId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trialId",
+            "columnName": "trialId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "result",
+            "columnName": "result",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "completedAtMillis",
+            "columnName": "completedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "completedElapsedMillis",
+            "columnName": "completedElapsedMillis",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "requestId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_FenceAttempt_trialId",
+            "unique": false,
+            "columnNames": [
+              "trialId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_FenceAttempt_trialId` ON `${TABLE_NAME}` (`trialId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "Trial",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "trialId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "CallbackBatch",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `trialId` TEXT NOT NULL, `receivedAtMillis` INTEGER NOT NULL, `receivedElapsedMillis` INTEGER NOT NULL, `transition` INTEGER, `errorCode` INTEGER, `requestIdsJson` TEXT NOT NULL, `fixElapsedNanos` INTEGER, `fixAtMillis` INTEGER, `fixLatitude` REAL, `fixLongitude` REAL, `fixAccuracyMeters` REAL, FOREIGN KEY(`trialId`) REFERENCES `Trial`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trialId",
+            "columnName": "trialId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedAtMillis",
+            "columnName": "receivedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedElapsedMillis",
+            "columnName": "receivedElapsedMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transition",
+            "columnName": "transition",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "errorCode",
+            "columnName": "errorCode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "requestIdsJson",
+            "columnName": "requestIdsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fixElapsedNanos",
+            "columnName": "fixElapsedNanos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fixAtMillis",
+            "columnName": "fixAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fixLatitude",
+            "columnName": "fixLatitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fixLongitude",
+            "columnName": "fixLongitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fixAccuracyMeters",
+            "columnName": "fixAccuracyMeters",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_CallbackBatch_trialId",
+            "unique": false,
+            "columnNames": [
+              "trialId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_CallbackBatch_trialId` ON `${TABLE_NAME}` (`trialId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "Trial",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "trialId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '43c18704202d5b6300b7e6b84b39291c')"
+    ]
+  }
+}
