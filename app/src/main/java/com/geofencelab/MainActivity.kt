@@ -65,7 +65,10 @@ class MainActivity : ComponentActivity() {
             screenState.SaveableStateProvider("recorder") {
                 ExperimentScreen(
                     model = model,
-                    onOpenHistory = { showHistory = true },
+                    onOpenHistory = {
+                        model.mockProbe.stop()
+                        showHistory = true
+                    },
                     fences = fences,
                     presets = presets,
                     onImport = { importPreset.launch(arrayOf("application/json", "text/plain")) },
@@ -94,6 +97,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        model.mockProbe.refreshReadinessIfChecked()
         refreshPermissions()
     }
 

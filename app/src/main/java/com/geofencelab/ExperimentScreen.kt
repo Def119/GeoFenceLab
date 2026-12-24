@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -46,6 +47,8 @@ import com.geofencelab.experiment.SavedFencePreset
 import com.geofencelab.experiment.RecorderCapabilities
 import com.geofencelab.experiment.SessionState
 import com.geofencelab.experiment.RecordingProfile
+import com.geofencelab.probe.MockCoordinates
+import com.geofencelab.probe.MockFenceOverlay
 import com.geofencelab.probe.MockPointProbe
 import com.geofencelab.probe.MockPointStatus
 import com.geofencelab.probe.NotificationObservation
@@ -101,6 +104,13 @@ internal fun ExperimentScreen(
                 ) {
                     Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
                     if (isOpen) Button(onClick = onStop, enabled = !busy) { Text("Stop trial") }
+                }
+                if (mockStatus.active || mockStatus.busy) {
+                    Button(
+                        onClick = mockProbe::stop,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Emergency stop mock location") }
                 }
                 PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
                     tabs.forEach { name ->
@@ -269,7 +279,24 @@ internal fun ExperimentScreen(
                                     openNotificationAccess,
                                 )
                             }
-                            if (tab == "Mock") item { MockPointControls(mockStatus, mockProbe, openDeveloperOptions) }
+                            if (tab == "Mock") item {
+                                val useTrial = isOpen || fences.isEmpty()
+                                val overlays = if (useTrial) {
+                                    trial?.attempts.orEmpty().filter { it.result == "Registered" }.map {
+                                        MockFenceOverlay(it.label, MockCoordinates(it.latitude, it.longitude), it.radiusMeters)
+                                    }
+                                } else {
+                                    fences.map {
+                                        MockFenceOverlay(it.label, MockCoordinates(it.latitude, it.longitude), it.radiusMeters)
+                                    }
+                                }
+                                val overlayLabel = when {
+                                    isOpen -> "Trial fences"
+                                    useTrial -> "Last trial fences"
+                                    else -> "Draft fences"
+                                }
+                                MockPointControls(mockStatus, mockProbe, openDeveloperOptions, overlays, overlayLabel)
+                            }
 
                             if (tab == "Alerts") items(
                                 observations.filter { notificationStatus.trialId == null && (notificationStatus.sessionId == null || it.sessionId == notificationStatus.sessionId) },

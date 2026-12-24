@@ -28,11 +28,11 @@ Registration results and callback timestamps are saved in an app-private Room da
 
 ## Try the capability probes
 
-### Mock point
+### Manual simulation
 
-Enable Android Developer options and select **GeoFenceLab** as the mock location app. Grant precise location if you want to use **Check fused fix**. In **Mock point**, enter a synthetic point and tap **Inject mock point**. **Check fused fix** reports whether the fused provider returned a mock or non-mock fix. Use **Stop mock mode** to end early. The probe also attempts cleanup after 30 seconds or when the activity goes into the background.
+Open **Mock**. In Android Developer options, select **GeoFenceLab** as the mock location app. Grant precise location and use **Check mock readiness**. Enter coordinates to inject directly, or use them as the starting center for a tap on the offline grid. The grid shows trial fence circles, draft circles before registration, or the last trial when no draft is loaded. The selected point is compared with each radius. Near edge means within 25 m of the boundary. For Android-delivered transitions, check Logs. A map tap fills the editable coordinate fields and injects that point. Once mock mode is active, use the arrow pad for 25 m steps. Each accepted step updates the same fields. **Hold position** sends the current point once per second.
 
-A mock point can affect other apps that use fused location. If Stop cannot clear mock mode, retry it. If the app is interrupted and cannot finish cleanup, deselect GeoFenceLab in Developer options and verify normal location before relying on it.
+Mock mode lasts up to 30 seconds and attempts cleanup when you leave the app. Other apps using fused location can receive simulated fixes. **Emergency stop mock location** is available across the recorder tabs. If cleanup fails, retry Stop or deselect GeoFenceLab in Developer options, then use **Check fused fix** to verify that a non-mock fix is available.
 
 ### Optional notification metadata
 
@@ -92,4 +92,4 @@ Tap the floating **History** button and select a stopped trial. The offline map 
 Use **Delete trial** and confirm to remove the saved trial, locations, fence evidence and trial notification metadata. Open trials must be stopped before they can be deleted. Standalone notification observations and saved fence presets are kept.
 
 
-The recorder has five tabs. Use **Trial** for the three-fence fixture and recording controls, **Fences** for the editor and presets, **Mock** for a single injected point, **Alerts** for notification capture, and **Logs** for current trial evidence. Event rows show time and seconds from trial start when available. Tap **!** to see exact millisecond timing.
+The recorder has five tabs. Use **Trial** for the three-fence fixture and recording controls, **Fences** for the editor and presets, **Mock** for manual simulation, **Alerts** for notification capture, and **Logs** for current trial evidence. Event rows show time and seconds from trial start when available. Tap **!** to see exact millisecond timing.
