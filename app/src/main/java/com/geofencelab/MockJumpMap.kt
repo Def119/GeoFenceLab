@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -28,12 +29,13 @@ import kotlin.math.min
 
 private data class PlottedFence(val fence: MockFenceOverlay, val offset: MockMapOffset)
 
-private class MockMapViewport(anchor: MockCoordinates, fences: List<MockFenceOverlay>) {
+private class MockMapViewport(anchor: MockCoordinates, fences: List<MockFenceOverlay>, route: List<MockCoordinates>) {
+    val waypoints = route.map(anchor::offsetTo)
     val circles = fences.map { PlottedFence(it, anchor.offsetTo(it.center)) }
-    private val left = minOf(-200.0, circles.minOfOrNull { it.offset.east - it.fence.radiusMeters } ?: 0.0)
-    private val right = maxOf(200.0, circles.maxOfOrNull { it.offset.east + it.fence.radiusMeters } ?: 0.0)
-    private val bottom = minOf(-100.0, circles.minOfOrNull { it.offset.north - it.fence.radiusMeters } ?: 0.0)
-    private val top = maxOf(100.0, circles.maxOfOrNull { it.offset.north + it.fence.radiusMeters } ?: 0.0)
+    private val left = minOf(-200.0, waypoints.minOfOrNull { it.east } ?: 0.0, circles.minOfOrNull { it.offset.east - it.fence.radiusMeters } ?: 0.0)
+    private val right = maxOf(200.0, waypoints.maxOfOrNull { it.east } ?: 0.0, circles.maxOfOrNull { it.offset.east + it.fence.radiusMeters } ?: 0.0)
+    private val bottom = minOf(-100.0, waypoints.minOfOrNull { it.north } ?: 0.0, circles.minOfOrNull { it.offset.north - it.fence.radiusMeters } ?: 0.0)
+    private val top = maxOf(100.0, waypoints.maxOfOrNull { it.north } ?: 0.0, circles.maxOfOrNull { it.offset.north + it.fence.radiusMeters } ?: 0.0)
     private val centerEast = (left + right) / 2
     private val centerNorth = (bottom + top) / 2
 
@@ -62,10 +64,12 @@ internal fun MockJumpMap(
     showPoint: Boolean,
     fences: List<MockFenceOverlay>,
     enabled: Boolean,
+    route: List<MockCoordinates> = emptyList(),
+    shownLocation: MockCoordinates? = null,
     onJump: (MockCoordinates) -> Unit,
 ) {
     val jump by rememberUpdatedState(onJump)
-    val viewport = remember(anchor, fences) { MockMapViewport(anchor, fences) }
+    val viewport = remember(anchor, fences, route) { MockMapViewport(anchor, fences, route) }
     val background = MaterialTheme.colorScheme.surfaceVariant
     val grid = MaterialTheme.colorScheme.outlineVariant
     val marker = MaterialTheme.colorScheme.primary
@@ -74,7 +78,7 @@ internal fun MockJumpMap(
     val measurer = rememberTextMeasurer()
     Canvas(
         Modifier.fillMaxWidth().height(184.dp)
-            .semantics { contentDescription = "Offline jump map, ${fences.size} fence circles, north is up" }
+            .semantics { contentDescription = if (route.isEmpty()) "Offline jump map, ${fences.size} fence circles, north is up" else "Offline route map, ${route.size} waypoints, north is up" }
             .pointerInput(anchor, viewport, enabled) {
                 if (enabled) detectTapGestures { tap ->
                     val destination = viewport.mapOffset(tap, size.width.toFloat(), size.height.toFloat())
@@ -106,8 +110,18 @@ internal fun MockJumpMap(
                 )
             }
         }
-        if (showPoint) {
-            val point = viewport.pixel(MockMapOffset(0.0, 0.0), size.width, size.height)
+        if (viewport.waypoints.isNotEmpty()) {
+            val pixels = viewport.waypoints.map { viewport.pixel(it, size.width, size.height) }
+            val path = Path().apply {
+                moveTo(pixels.first().x, pixels.first().y)
+                pixels.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(path, marker, style = Stroke(2.dp.toPx()))
+            pixels.forEach { drawCircle(marker, 3.dp.toPx(), it) }
+        }
+        if (showPoint || shownLocation != null) {
+            val offset = shownLocation?.let(anchor::offsetTo) ?: MockMapOffset(0.0, 0.0)
+            val point = viewport.pixel(offset, size.width, size.height)
             drawCircle(background, 7.dp.toPx(), point)
             drawCircle(marker, 5.dp.toPx(), point)
         }

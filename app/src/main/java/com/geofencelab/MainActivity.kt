@@ -50,8 +50,16 @@ class MainActivity : ComponentActivity() {
         setContent {
             val screenState = rememberSaveableStateHolder()
             var showHistory by rememberSaveable { mutableStateOf(false) }
+            var showRoute by rememberSaveable { mutableStateOf(false) }
+            if (showRoute) {
+                RouteEditorScreen(model) { showRoute = false }
+                return@setContent
+            }
             if (showHistory) {
-                TrialHistoryScreen(model) { showHistory = false }
+                TrialHistoryScreen(model, exit = { showHistory = false }) {
+                    showHistory = false
+                    showRoute = true
+                }
                 return@setContent
             }
             val trial by model.trial.collectAsStateWithLifecycle()
@@ -68,6 +76,10 @@ class MainActivity : ComponentActivity() {
                     onOpenHistory = {
                         model.mockProbe.stop()
                         showHistory = true
+                    },
+                    onOpenRoute = {
+                        model.mockProbe.stop()
+                        showRoute = true
                     },
                     fences = fences,
                     presets = presets,

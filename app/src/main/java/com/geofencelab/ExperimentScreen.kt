@@ -64,6 +64,7 @@ internal fun ExperimentScreen(
     trial: TrialDisplay?,
     model: ExperimentViewModel,
     onOpenHistory: () -> Unit,
+    onOpenRoute: () -> Unit,
     fences: List<FenceDefinition>,
     presets: List<SavedFencePreset>,
     onImport: () -> Unit,
@@ -295,6 +296,7 @@ internal fun ExperimentScreen(
                                     useTrial -> "Last trial fences"
                                     else -> "Draft fences"
                                 }
+                                OutlinedButton(onClick = onOpenRoute) { Text("Route editor") }
                                 MockPointControls(mockStatus, mockProbe, openDeveloperOptions, overlays, overlayLabel)
                             }
 

@@ -17,6 +17,10 @@ import com.geofencelab.experiment.LocationRecorderService
 import com.geofencelab.experiment.RecordedFix
 import com.geofencelab.experiment.RecordingProfile
 import com.geofencelab.probe.MockPointProbe
+import com.geofencelab.probe.MockCoordinates
+import com.geofencelab.probe.MAX_ROUTE_POINTS
+import com.geofencelab.probe.RouteWaypoint
+import com.geofencelab.probe.importRoute
 import com.geofencelab.probe.NotificationProbe
 import com.geofencelab.probe.NotificationObservation
 import com.geofencelab.probe.NotificationCoverage
@@ -128,6 +132,54 @@ class ExperimentViewModel(application: Application) : AndroidViewModel(applicati
         .flatMapLatest(dao::notificationObservations)
         .catch { errorState.value = "Could not read saved notification metadata." }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val routeDraft = MutableStateFlow<List<RouteWaypoint>>(emptyList())
+    internal val route = routeDraft.asStateFlow()
+
+    internal fun editWaypoint(index: Int?, waypoint: RouteWaypoint) {
+        if (busyState.value) return
+        val points = routeDraft.value.toMutableList()
+        if (index == null) {
+            if (points.size >= MAX_ROUTE_POINTS) return
+            points.add(waypoint)
+        } else {
+            if (index !in points.indices) return
+            points[index] = waypoint
+        }
+        routeDraft.value = points
+    }
+
+    internal fun removeWaypoint(index: Int) {
+        if (!busyState.value) routeDraft.value = routeDraft.value.filterIndexed { i, _ -> i != index }
+    }
+
+    internal fun moveWaypoint(index: Int, step: Int) {
+        if (busyState.value) return
+        val points = routeDraft.value.toMutableList()
+        val next = index + step
+        if (index !in points.indices || next !in points.indices) return
+        val moved = points.removeAt(index)
+        points.add(next, moved)
+        routeDraft.value = points
+    }
+
+    internal fun clearRoute() {
+        if (!busyState.value) routeDraft.value = emptyList()
+    }
+
+    internal fun importSimulationRoute(uri: Uri) = act("import route") {
+        routeDraft.value = withContext(Dispatchers.IO) {
+            val resolver = getApplication<Application>().contentResolver
+            requireNotNull(resolver.openInputStream(uri)) { "Could not open the route file." }.use(::importRoute)
+        }
+    }
+
+    internal fun prepareRecordedRoute(id: String, onReady: () -> Unit) = act("prepare recorded route") {
+        val fixes = dao.recordedRoute(id, MAX_ROUTE_POINTS + 1)
+        require(fixes.size in 2..MAX_ROUTE_POINTS) { "Replay routes need 2–$MAX_ROUTE_POINTS saved fixes." }
+        routeDraft.value = fixes.map { RouteWaypoint(MockCoordinates(it.latitude, it.longitude)) }
+        onReady()
+    }
 
     internal fun history(limit: Int) = dao.trialHistory(limit + 1)
     internal fun closedTrial(id: String) = dao.closedTrial(id)

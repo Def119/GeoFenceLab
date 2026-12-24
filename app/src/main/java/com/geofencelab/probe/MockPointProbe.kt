@@ -18,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 private const val MOCK_WINDOW_MILLIS = 30_000L
 
@@ -58,6 +61,10 @@ internal class MockPointProbe(context: Context) {
     private var revision = 0
 
     val status = state.asStateFlow()
+    private val routeState = MutableStateFlow(RoutePlaybackStatus())
+    val playback = routeState.asStateFlow()
+    private var routeJob: Job? = null
+    private var routeClock: PlaybackTime? = null
 
     fun checkReadiness() {
         val readiness = when {
@@ -98,6 +105,7 @@ internal class MockPointProbe(context: Context) {
     }
 
     private fun update(destination: (MockCoordinates?) -> MockCoordinates?) {
+        if (routeState.value.inProgress) return
         val token = revision
         scope.launch {
             operation.withLock {
@@ -165,24 +173,157 @@ internal class MockPointProbe(context: Context) {
         }
     }
 
-    private suspend fun sendPoint(coordinates: MockCoordinates) {
+    private suspend fun sendPoint(coordinates: MockCoordinates, accuracyMeters: Float = 5f) {
         val location = Location("fused").apply {
             latitude = coordinates.latitude
             longitude = coordinates.longitude
-            accuracy = 5f
+            accuracy = accuracyMeters
             time = System.currentTimeMillis()
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         }
         client.setMockLocation(location).await()
     }
 
+    fun playRoute(points: List<RouteWaypoint>, options: PlaybackOptions) {
+        if (routeState.value.inProgress || state.value.active || state.value.busy) return
+        if (points.size < 2) return
+        val timeline = RouteTimeline(if (options.reverse) reverseRoute(points) else points)
+        if (options.repeat && timeline.durationMillis == 0L) {
+            routeState.value = RoutePlaybackStatus(PlaybackPhase.FAILED, message = "A repeat route needs travel time or a wait.")
+            return
+        }
+        checkReadiness()
+        if (state.value.readiness != MockReadiness.READY) {
+            routeState.value = RoutePlaybackStatus(PlaybackPhase.FAILED, message = state.value.readiness?.message)
+            return
+        }
+        val token = ++revision
+        routeState.value = RoutePlaybackStatus(PlaybackPhase.STARTING, durationMillis = timeline.durationMillis)
+        routeJob = scope.launch {
+            var outcome = PlaybackPhase.COMPLETE
+            var reason: String? = null
+            try {
+                operation.withLock {
+                    if (token != revision) return@withLock
+                    // Complete or time out the mode request before allowing Stop to acquire the lock.
+                    withContext(NonCancellable) {
+                        state.value = state.value.copy(active = true, busy = true, acceptedFixes = 0, fix = null)
+                        withTimeout(8_000) { client.setMockMode(true).await() }
+                        state.value = state.value.copy(busy = false, message = "Route mock mode active.")
+                    }
+                }
+                if (token == revision) runRoute(timeline, options, token)
+            } catch (cancelled: CancellationException) {
+                if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
+                outcome = PlaybackPhase.FAILED
+                reason = "Play services timed out."
+            } catch (error: Exception) {
+                outcome = PlaybackPhase.FAILED
+                reason = "Route stopped: ${describe(error)}."
+            } finally {
+                withContext(NonCancellable) {
+                    operation.withLock {
+                        routeClock = null
+                        if (token == revision) {
+                            if (state.value.active) disable()
+                            val failedCleanup = state.value.active
+                            routeState.value = routeState.value.copy(
+                                phase = if (failedCleanup) PlaybackPhase.FAILED else outcome,
+                                message = if (failedCleanup) state.value.message else reason,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun toggleRoutePause() {
+        val current = routeState.value
+        if (current.phase != PlaybackPhase.PLAYING && current.phase != PlaybackPhase.PAUSED) return
+        val clock = routeClock ?: return
+        clock.togglePause()
+        routeState.value = current.copy(phase = if (clock.paused) PlaybackPhase.PAUSED else PlaybackPhase.PLAYING)
+    }
+
+    private suspend fun runRoute(timeline: RouteTimeline, options: PlaybackOptions, token: Int) {
+        val clock = PlaybackTime(SystemClock::elapsedRealtime)
+        val wallStart = SystemClock.elapsedRealtime()
+        routeClock = clock
+        routeState.value = routeState.value.copy(phase = PlaybackPhase.PLAYING)
+        var next = 0L
+        val schedule = PlaybackSchedule(timeline.durationMillis, options.repeat)
+        while (token == revision) {
+            if (clock.paused) {
+                delay(100)
+                continue
+            }
+            val elapsed = clock.elapsed()
+            val due = schedule.at(next).plannedMillis
+            if (elapsed < due) {
+                delay(minOf(100L, due - elapsed))
+                continue
+            }
+            val sample = schedule.latest(elapsed)
+            val tick = sample.index
+            val planned = sample.plannedMillis
+            val current = routeState.value
+            routeState.value = current.copy(
+                elapsedMillis = sample.routeMillis, cycle = sample.cycle,
+                missed = current.missed + (tick - next).coerceAtLeast(0),
+            )
+            if (options.skip(tick)) {
+                recordInjection(InjectionEvent(tick, planned, null, null, "Planned gap"))
+            } else {
+                val point = options.drift(timeline.pointAt(sample.routeMillis), tick)
+                operation.withLock {
+                    if (token != revision) return@withLock
+                    val submitted = SystemClock.elapsedRealtime() - wallStart
+                    try {
+                        withTimeout(8_000) { sendPoint(point, options.accuracyMeters) }
+                        val accepted = SystemClock.elapsedRealtime() - wallStart
+                        recordInjection(InjectionEvent(tick, planned, submitted, accepted, "Accepted"))
+                        routeState.value = routeState.value.copy(point = point)
+                        state.value = state.value.copy(point = point, acceptedFixes = state.value.acceptedFixes + 1)
+                    } catch (error: Exception) {
+                        val message = if (error is kotlinx.coroutines.TimeoutCancellationException) "Timed out"
+                            else if (error is CancellationException) "Stopped before acceptance confirmed"
+                            else "Rejected"
+                        recordInjection(InjectionEvent(tick, planned, submitted, null, message))
+                        throw error
+                    }
+                }
+            }
+            if (schedule.isTerminal(tick)) return
+            next = tick + 1
+        }
+    }
+
+    private fun recordInjection(event: InjectionEvent) {
+        val current = routeState.value
+        routeState.value = current.copy(
+            accepted = current.accepted + if (event.acceptedMillis != null) 1 else 0,
+            events = (current.events + event).takeLast(120),
+        )
+    }
+
     fun stop() {
         revision++
+        val stoppingRoute = routeState.value.inProgress
+        if (stoppingRoute) routeState.value = routeState.value.copy(phase = PlaybackPhase.STOPPING)
+        routeJob?.cancel()
+        routeJob = null
         hold?.cancel()
         hold = null
         scope.launch {
             operation.withLock {
                 if (state.value.active) disable()
+                if (stoppingRoute) {
+                    routeState.value = routeState.value.copy(
+                        phase = if (state.value.active) PlaybackPhase.FAILED else PlaybackPhase.STOPPED,
+                        message = state.value.message,
+                    )
+                }
             }
         }
     }

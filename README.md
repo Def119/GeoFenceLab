@@ -93,3 +93,18 @@ Use **Delete trial** and confirm to remove the saved trial, locations, fence evi
 
 
 The recorder has five tabs. Use **Trial** for the three-fence fixture and recording controls, **Fences** for the editor and presets, **Mock** for manual simulation, **Alerts** for notification capture, and **Logs** for current trial evidence. Event rows show time and seconds from trial start when available. Tap **!** to see exact millisecond timing.
+
+## Plan a simulation route
+
+Open **Mock → Route editor**. Add the first waypoint by coordinates, then tap the offline route map or use **Add waypoint** to extend it. Edit a waypoint to set its wait and the speed for the segment leaving it. Use **Up**, **Down**, and **Remove** to adjust the order. The preview totals the segment distances, travel time and waypoint waits.
+
+**Import GPX/KML** loads a single connected GPX route, GPX track segment, or KML LineString. Files are limited to 1 MiB and routes to 2,000 points. Import replaces the current draft only after the complete file passes validation.
+
+To prepare a route from recorded fixes, select a stopped trial in **History**, then tap **Use trail as route**. Fixes are loaded in recorded order with editable default speeds and waits. The draft is kept while the app is open. Use **Play route** to inject the prepared route while its screen is open.
+
+
+### Play a route
+
+Choose **Repeat** or **Reverse** before starting. Under **Settings**, set reported accuracy, a seeded drift radius, and an optional interval for deliberately skipped fixes. Play uses a monotonic clock and targets one fix per second. A repeating route includes its last waypoint and starts the next pass one second later. Pause freezes route progress and sends no new fixes until Resume.
+
+The recent injection list keeps the last 120 entries and distinguishes planned offsets, submissions, acceptance and planned gaps. The counters show accepted fixes and ticks skipped due to delays. Use **Stop playback** to clear mock mode. Leaving the route screen or backgrounding the app also ends playback. Run logs and route drafts are currently kept in memory.
