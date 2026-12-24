@@ -55,6 +55,9 @@ class TrialHistoryTest {
             assertNull(newer.last().latitude)
             val older = dao.historyTimeline(trial.id, 2, 2).first()
             assertEquals(listOf("fence", "fix"), older.map { it.source })
+            val fencePage = dao.historyTimeline(trial.id, 1, 1, "fence").first()
+            assertEquals(1, fencePage.single().transition)
+            assertEquals("notification", dao.historyTimeline(trial.id, 2, 0, "notification").first().single().source)
             assertEquals(1, dao.historyTrail(trial.id, 10).first().size)
 
             assertTrue(dao.deleteClosedTrial(trial.id))

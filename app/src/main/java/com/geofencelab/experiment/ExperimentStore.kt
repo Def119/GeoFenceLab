@@ -273,9 +273,10 @@ abstract class ExperimentDao {
             FROM NotificationObservation n JOIN NotificationCoverage c ON c.id = n.sessionId
             WHERE c.trialId = :id
         )
+        WHERE (:source IS NULL OR source = :source)
         ORDER BY elapsedMillis DESC, source, eventId DESC LIMIT :limit OFFSET :offset
     """)
-    internal abstract fun historyTimeline(id: String, limit: Int, offset: Int): Flow<List<TimelineEvent>>
+    internal abstract fun historyTimeline(id: String, limit: Int, offset: Int, source: String? = null): Flow<List<TimelineEvent>>
 
     @Query("""
         SELECT latitude, longitude FROM RecordedFix WHERE trialId = :id

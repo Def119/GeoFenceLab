@@ -83,10 +83,13 @@ The location foreground service can keep saving fixes to Room when the screen is
 
 With a trial active, grant Android notification access, choose a launchable app or enter an exact package name, then tap **Observe for this trial**. Capture starts only after this opt-in. Trial Stop, permission revocation, or listener disconnection ends coverage. If the app process is interrupted, coverage shows that its end time is unknown and requires a fresh opt-in.
 
-Use **All**, **Fixes**, **Fences**, or **Notifications** in the trial details to review the sources. Notification entries include package, event type, session-local identity and timestamps. The app drops unrelated packages before reading notification identity. A notification entry does not establish that the target received a geofence callback. Fence registration and location recording remain available without notification access.
+Open **Logs** and choose **Fences**, **Fixes**, or **Notifications** to review the latest trial. The history timeline also supports source filters. Notification entries include package, event type, session-local identity and timestamps. The app drops unrelated packages before reading notification identity. A notification entry does not establish that the target received a geofence callback. Fence registration and location recording remain available without notification access.
 
 ## Review a stopped trial
 
-Open **Trial history** from the recorder and select a stopped trial. The offline map shows fence circles, a sampled location trail and markers for the current page of events. Select a timeline row to see its details and highlight its location or associated fence. Tap a map marker to focus its timeline row. Events are ordered by receipt or observation time. The callback totals count raw batches, so one callback naming two fences counts as one batch. Notifications and fixes have separate totals.
+Tap the floating **History** button and select a stopped trial. The offline map shows fence circles, a sampled location trail and markers for the current page of events. Select a timeline row to see its details and highlight its location or associated fence. Tap a map marker to focus its timeline row. Events are ordered by receipt or observation time. The callback totals count raw batches, so one callback naming two fences counts as one batch. Notifications and fixes have separate totals.
 
 Use **Delete trial** and confirm to remove the saved trial, locations, fence evidence and trial notification metadata. Open trials must be stopped before they can be deleted. Standalone notification observations and saved fence presets are kept.
+
+
+The recorder has five tabs. Use **Trial** for the three-fence fixture and recording controls, **Fences** for the editor and presets, **Mock** for a single injected point, **Alerts** for notification capture, and **Logs** for current trial evidence. Event rows show time and seconds from trial start when available. Tap **!** to see exact millisecond timing.

@@ -133,7 +133,7 @@ class ExperimentViewModel(application: Application) : AndroidViewModel(applicati
     internal fun closedTrial(id: String) = dao.closedTrial(id)
     internal fun historyCounts(id: String) = dao.historyCounts(id)
     internal fun historyFences(id: String) = dao.attempts(id)
-    internal fun historyTimeline(id: String, limit: Int, offset: Int) = dao.historyTimeline(id, limit, offset)
+    internal fun historyTimeline(id: String, limit: Int, offset: Int, source: String?) = dao.historyTimeline(id, limit, offset, source)
     internal fun historyTrail(id: String, stride: Int) = dao.historyTrail(id, stride)
 
     internal fun deleteHistory(id: String, onDeleted: () -> Unit) = act("delete trial") {

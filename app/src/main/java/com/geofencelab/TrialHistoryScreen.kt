@@ -2,6 +2,9 @@ package com.geofencelab
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.FilterChip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +20,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,7 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -50,7 +54,7 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit) {
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
-                TextButton(onClick = back) { Text(if (id == null) "Back to recorder" else "Back to history") }
+                OutlinedButton(onClick = back) { Text(if (id == null) "Back to recorder" else "Back to history") }
                 if (id == null) {
                     val history by remember(visibleLimit) { model.history(visibleLimit) }
                         .collectAsStateWithLifecycle(initialValue = null)
@@ -69,7 +73,7 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit) {
                             HorizontalDivider()
                         }
                         if ((history?.size ?: 0) > visibleLimit) item {
-                            TextButton(onClick = { visibleLimit += HISTORY_PAGE_SIZE }) { Text("Show older trials") }
+                            OutlinedButton(onClick = { visibleLimit += HISTORY_PAGE_SIZE }) { Text("Show older trials") }
                         }
                     }
                 } else {
@@ -82,6 +86,7 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit) {
 
 @Composable
 private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () -> Unit) {
+    var source by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var focused by rememberSaveable { mutableStateOf<String?>(null) }
     var confirming by rememberSaveable { mutableStateOf(false) }
@@ -92,13 +97,21 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
     val fences by remember(id) { model.historyFences(id) }.collectAsStateWithLifecycle(initialValue = emptyList())
     val stride = ((counts?.fixes ?: 0) + TRAIL_POINT_TARGET - 1).div(TRAIL_POINT_TARGET).coerceAtLeast(1)
     val trail by remember(id, stride) { model.historyTrail(id, stride) }.collectAsStateWithLifecycle(initialValue = emptyList())
-    val events by remember(id, page) { model.historyTimeline(id, TIMELINE_PAGE_SIZE, page * TIMELINE_PAGE_SIZE) }
+    val events by remember(id, page, source) { model.historyTimeline(id, TIMELINE_PAGE_SIZE, page * TIMELINE_PAGE_SIZE, source) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val error by model.error.collectAsStateWithLifecycle()
     val busy by model.busy.collectAsStateWithLifecycle()
     val current = trial
     val labels = remember(fences) { fences.associate { it.requestId to it.label } }
-    val maxPage = (counts?.total?.minus(1)?.coerceAtLeast(0) ?: 0) / TIMELINE_PAGE_SIZE
+    val total = counts?.let {
+        when (source) {
+            "fence" -> it.enter + it.exit + it.dwell + it.errors + it.unknown
+            "fix" -> it.fixes
+            "notification" -> it.notifications
+            else -> it.total
+        }
+    } ?: 0
+    val maxPage = (total - 1).coerceAtLeast(0) / TIMELINE_PAGE_SIZE
 
     LaunchedEffect(maxPage) {
         if (counts != null && page > maxPage) {
@@ -106,7 +119,7 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
             focused = null
         }
     }
-    LaunchedEffect(page) { listState.scrollToItem(0) }
+    LaunchedEffect(page, source) { listState.scrollToItem(0) }
     LaunchedEffect(mapFocus, events) {
         val index = events.indexOfFirst { it.key == mapFocus }
         if (index >= 0) {
@@ -135,10 +148,19 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
         }
         LazyColumn(state = listState, modifier = Modifier.weight(1f)) {
             item {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { page--; focused = null }, enabled = page > 0) { Text("Newer") }
-                    Text("Events ${if (events.isEmpty()) 0 else page * TIMELINE_PAGE_SIZE + 1}–${page * TIMELINE_PAGE_SIZE + events.size}")
-                    TextButton(onClick = { page++; focused = null }, enabled = page < maxPage) { Text("Older") }
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(null to "All", "fence" to "Fences", "fix" to "Fixes", "notification" to "Notifications").forEach { (value, label) ->
+                        FilterChip(selected = source == value, onClick = {
+                            source = value
+                            page = 0
+                            focused = null
+                        }, label = { Text(label) })
+                    }
+                }
+                Text("Events ${if (events.isEmpty()) 0 else page * TIMELINE_PAGE_SIZE + 1}–${page * TIMELINE_PAGE_SIZE + events.size}")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { page--; focused = null }, enabled = page > 0) { Text("Newer") }
+                    OutlinedButton(onClick = { page++; focused = null }, enabled = page < maxPage) { Text("Older") }
                 }
                 if (events.isEmpty()) Text("No events on this page.")
             }
@@ -148,15 +170,20 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
                     Modifier.fillMaxWidth().clickable { focused = if (active) null else event.key }
                         .padding(vertical = 8.dp),
                 ) {
-                    Text(eventTitle(event, labels), color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-                    Text(formatTime(event.wallMillis), style = MaterialTheme.typography.bodySmall)
+                    LogEventRow(
+                        eventTitle(event, labels),
+                        logTime(event.wallMillis, event.elapsedMillis, current.startedElapsedMillis),
+                        listOf("Observed wall time" to event.wallMillis, "Elapsed since boot" to event.elapsedMillis) +
+                            listOfNotNull(event.fixWallMillis?.let { "Source wall time" to it }),
+                        emphasized = active,
+                    )
                     if (active) EventDetails(event, labels)
                 }
                 HorizontalDivider()
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-        TextButton(onClick = { confirming = true }, enabled = !busy) { Text("Delete trial") }
+        OutlinedButton(onClick = { confirming = true }, enabled = !busy) { Text("Delete trial") }
     }
 
     if (confirming) {
@@ -165,7 +192,7 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
             title = { Text("Delete this trial?") },
             text = { Text("This removes its saved fixes, fence callbacks and notification metadata.") },
             confirmButton = {
-                TextButton(onClick = {
+                Button(onClick = {
                     confirming = false
                     model.deleteHistory(id, onDeleted)
                 }) { Text("Delete trial") }
@@ -198,7 +225,7 @@ private fun eventTitle(event: TimelineEvent, labels: Map<String, String>): Strin
 
 @Composable
 private fun EventDetails(event: TimelineEvent, labels: Map<String, String>) {
-    Text("Observed ${event.elapsedMillis} ms since boot")
+
     val fixTime = event.fixWallMillis?.let(::formatTime)
     if (event.source == "notification") {
         fixTime?.let { Text("Notification posted $it") }

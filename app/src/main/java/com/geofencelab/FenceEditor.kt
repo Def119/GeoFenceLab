@@ -15,6 +15,7 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,16 +61,16 @@ internal fun FenceEditor(
             if (!busy && fences.size < MAX_FENCES) edit = FenceEdit(null, FenceDefinition(nextLabel, latitude, longitude))
         }
         fences.forEachIndexed { index, fence ->
-            TextButton(onClick = { edit = FenceEdit(index, fence) }, enabled = !busy) {
+            OutlinedButton(onClick = { edit = FenceEdit(index, fence) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
                 Text("${fence.label} · ${fence.radiusMeters} m")
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(
+            OutlinedButton(
                 onClick = { edit = FenceEdit(null, FenceDefinition(nextLabel, 0.0, 0.0)) },
                 enabled = fences.size < MAX_FENCES && !busy,
             ) { Text("Add fence") }
-            TextButton(onClick = onImport, enabled = !busy) { Text("Import JSON") }
+            OutlinedButton(onClick = onImport, enabled = !busy) { Text("Import JSON") }
         }
         Button(onClick = model::startEdited, enabled = canRegister && fences.isNotEmpty()) {
             Text("Register edited fences")
@@ -78,15 +79,15 @@ internal fun FenceEditor(
             value = presetName, onValueChange = { presetName = it },
             label = { Text("Preset name") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
         )
-        TextButton(onClick = { model.savePreset(presetName) }, enabled = !busy && fences.isNotEmpty() && presetName.isNotBlank()) {
+        OutlinedButton(onClick = { model.savePreset(presetName) }, enabled = !busy && fences.isNotEmpty() && presetName.isNotBlank()) {
             Text("Save or replace preset")
         }
         presets.forEach { preset ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { model.loadPreset(preset); presetName = preset.name }, enabled = !busy) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { model.loadPreset(preset); presetName = preset.name }, modifier = Modifier.weight(1f), enabled = !busy) {
                     Text("Load ${preset.name}")
                 }
-                TextButton(onClick = { removePreset = preset }, enabled = !busy) { Text("Delete preset") }
+                OutlinedButton(onClick = { removePreset = preset }, enabled = !busy) { Text("Delete preset") }
             }
         }
     }
@@ -105,7 +106,7 @@ internal fun FenceEditor(
             onDismissRequest = { removePreset = null },
             title = { Text("Delete ${preset.name}?") },
             confirmButton = {
-                TextButton(onClick = { model.deletePreset(preset); removePreset = null }) { Text("Delete") }
+                Button(onClick = { model.deletePreset(preset); removePreset = null }) { Text("Delete") }
             },
             dismissButton = { TextButton(onClick = { removePreset = null }) { Text("Cancel") } },
         )
@@ -162,12 +163,12 @@ private fun FenceEditDialog(
                         Text("Initial $name")
                     }
                 }
-                if (canRemove) TextButton(onClick = onRemove) { Text("Remove from draft") }
+                if (canRemove) OutlinedButton(onClick = onRemove) { Text("Remove from draft") }
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            Button(onClick = {
                 try {
                     val fence = FenceDefinition(
                         label.trim(), latitude.trim().toDouble(), longitude.trim().toDouble(), radius.trim().toInt(),

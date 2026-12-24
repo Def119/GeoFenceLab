@@ -19,6 +19,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -44,8 +45,8 @@ internal fun MockPointControls(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Mock point", style = MaterialTheme.typography.titleLarge)
-        Text("Select GeoFenceLab as the mock location app. The point can affect other apps using fused location. Mock mode ends after 30 seconds or when this screen goes into the background.")
-        TextButton(onClick = openDeveloperOptions, enabled = !status.active && !status.busy) {
+        Text("Inject one location for up to 30 s. Other apps may receive it.")
+        OutlinedButton(onClick = openDeveloperOptions, modifier = Modifier.fillMaxWidth(), enabled = !status.active && !status.busy) {
             Text("Open Developer options")
         }
         val keyboard = KeyboardOptions(autoCorrectEnabled = false)
@@ -68,7 +69,7 @@ internal fun MockPointControls(
         }
         if (status.busy) Text("Updating mock mode…")
         status.message?.let { Text(it) }
-        TextButton(onClick = probe::checkFix, enabled = !status.busy) { Text("Check fused fix") }
+        OutlinedButton(onClick = probe::checkFix, modifier = Modifier.fillMaxWidth(), enabled = !status.busy) { Text("Check fused fix") }
         status.fix?.let { Text(it) }
     }
 }
@@ -116,15 +117,15 @@ internal fun NotificationControls(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Notification metadata", style = MaterialTheme.typography.titleLarge)
-        Text("Optional. Observe posts, updates and removals for one selected package. Titles and message text are never saved.")
+        Text("Optional. Capture metadata for one app.")
         Text(if (status.connected) "Listener connected" else "Listener disconnected")
         if (activeTrialId == null && status.target == null) Text("Outside a trial, the standalone probe runs for up to 10 minutes.")
         if (!status.connected) {
-            TextButton(onClick = openNotificationAccess) { Text("Open notification access") }
+            OutlinedButton(onClick = openNotificationAccess, modifier = Modifier.fillMaxWidth()) { Text("Open notification access") }
         }
         val target = status.target
         if (target == null) {
-            TextButton(onClick = { choosing = true }, enabled = !status.starting) { Text("Choose target app") }
+            OutlinedButton(onClick = { choosing = true }, modifier = Modifier.fillMaxWidth(), enabled = !status.starting) { Text("Choose target app") }
             OutlinedTextField(
                 value = packageName, onValueChange = { packageName = it },
                 label = { Text("Target package") }, singleLine = true,
@@ -144,10 +145,14 @@ internal fun NotificationControls(
 }
 
 @Composable
-internal fun NotificationObservationItem(observation: NotificationObservation) {
-    Text(
-        "${observation.kind} #${observation.notificationId} · ${observation.packageName}",
-        style = MaterialTheme.typography.titleMedium,
+internal fun NotificationObservationItem(observation: NotificationObservation, started: Long? = null) {
+    LogEventRow(
+        "${observation.kind} · ${observation.packageName}",
+        logTime(observation.observedAtMillis, observation.observedElapsedMillis, started),
+        listOf(
+            "Observed wall time" to observation.observedAtMillis,
+            "Elapsed since boot" to observation.observedElapsedMillis,
+            "Notification posted wall time" to observation.postTimeMillis,
+        ),
     )
-    Text("Observed ${formatTime(observation.observedAtMillis)} · ${observation.observedElapsedMillis} ms since boot")
 }
