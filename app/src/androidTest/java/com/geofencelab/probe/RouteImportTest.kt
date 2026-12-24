@@ -31,6 +31,7 @@ class RouteImportTest {
             """<!DOCTYPE gpx [<!ENTITY x SYSTEM "file:///unread">]><gpx/>""",
             """<gpx><rte><rtept lat="0" lon="0"/><rtept lat="91" lon="0"/></rte></gpx>""",
             """<gpx><trk><trkseg/><trkseg/></trk></gpx>""",
+            """<gpx><rte><rtept lat="0" lon="0"/><rtept lat="1" lon="1"/><rtept lat="2" lon="2"/></rte></broken>""",
             """<kml><LineString><coordinates>1,2,0 broken</coordinates></LineString></kml>""",
         )
         bad.forEach { xml -> assertTrue(runCatching { importRoute(xml.byteInputStream()) }.isFailure) }

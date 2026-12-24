@@ -6,6 +6,16 @@ import org.junit.Test
 
 class RoutePlaybackTest {
     @Test
+    fun travels300MetersAt50KmhIn21Point6Seconds() {
+        val origin = MockCoordinates(0.0, 0.0)
+        val destination = origin.offset(300.0, 0.0)
+        val timeline = RouteTimeline(listOf(RouteWaypoint(origin, 50.0), RouteWaypoint(destination)))
+        assertEquals(21_600.0, timeline.durationMillis.toDouble(), 1.0)
+        assertEquals(150.0, origin.distanceTo(timeline.pointAt(10_800)), 0.01)
+        assertEquals(destination, timeline.pointAt(timeline.durationMillis))
+    }
+
+    @Test
     fun pauseUsesMonotonicElapsedTimeAndExcludesThePause() {
         var now = 10_000L
         val clock = PlaybackTime { now }
