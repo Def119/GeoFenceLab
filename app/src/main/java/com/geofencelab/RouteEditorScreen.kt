@@ -78,8 +78,9 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                     }
                 }
                 item {
-                    RoutePlaybackControls(points, playback, model.mockProbe, writing || mock.active || mock.busy)
+                    RoutePlaybackControls(points, playback, model.mockProbe, writing || mock.active || mock.busy, model::loadScenario)
                     if (mock.active && !playback.inProgress) {
+                        mock.message?.let { Text(it) }
                         Button(onClick = model.mockProbe::stop) { Text("Retry stopping mock location") }
                     }
                 }

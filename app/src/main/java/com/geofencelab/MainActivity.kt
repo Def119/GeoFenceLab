@@ -22,9 +22,11 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geofencelab.experiment.RecorderCapabilities
 import com.geofencelab.probe.NotificationProbe
+import com.geofencelab.probe.RoutePlaybackService
 
 class MainActivity : ComponentActivity() {
     private val model: ExperimentViewModel by viewModels()
+    private var openRoute by mutableStateOf(false)
     private var capabilities by mutableStateOf(RecorderCapabilities())
 
     private var canPostNotifications by mutableStateOf(true)
@@ -46,13 +48,31 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openRoute = intent.getBooleanExtra(RoutePlaybackService.OPEN_ROUTE, false)
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         setContent {
+            val interruption by model.mockProbe.interruption.collectAsStateWithLifecycle()
+            interruption?.let { message ->
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = model.mockProbe::dismissInterruption,
+                    title = { androidx.compose.material3.Text("Mock location recovery") },
+                    text = { androidx.compose.material3.Text(message) },
+                    confirmButton = {
+                        androidx.compose.material3.TextButton(onClick = model.mockProbe::dismissInterruption) {
+                            androidx.compose.material3.Text("OK")
+                        }
+                    },
+                )
+            }
             val screenState = rememberSaveableStateHolder()
             var showHistory by rememberSaveable { mutableStateOf(false) }
             var showRoute by rememberSaveable { mutableStateOf(false) }
-            if (showRoute) {
-                RouteEditorScreen(model) { showRoute = false }
+            if (showRoute || openRoute) {
+                RouteEditorScreen(model) {
+                    showRoute = false
+                    openRoute = false
+                    intent.removeExtra(RoutePlaybackService.OPEN_ROUTE)
+                }
                 return@setContent
             }
             if (showHistory) {
@@ -107,6 +127,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(RoutePlaybackService.OPEN_ROUTE, false)) openRoute = true
+    }
+
     override fun onResume() {
         super.onResume()
         model.mockProbe.refreshReadinessIfChecked()
@@ -115,7 +140,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) model.mockProbe.stop()
+        if (!isChangingConfigurations) model.mockProbe.stopManualOnBackground()
     }
 
     private fun refreshPermissions() {

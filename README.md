@@ -100,11 +100,13 @@ Open **Mock → Route editor**. Add the first waypoint by coordinates, then tap 
 
 **Import GPX/KML** loads a single connected GPX route, GPX track segment, or KML LineString. Files are limited to 1 MiB and routes to 2,000 points. Import replaces the current draft only after the complete file passes validation.
 
-To prepare a route from recorded fixes, select a stopped trial in **History**, then tap **Use trail as route**. Fixes are loaded in recorded order with editable default speeds and waits. The draft is kept while the app is open. Use **Play route** to inject the prepared route while its screen is open.
+To prepare a route from recorded fixes, select a stopped trial in **History**, then tap **Use trail as route**. Fixes are loaded in recorded order with editable default speeds and waits. The draft is kept while the app is open. Save a route under **Scenarios** to reopen it later, including its playback settings.
 
 
 ### Play a route
 
 Choose **Repeat** or **Reverse** before starting. Under **Settings**, set reported accuracy, a seeded drift radius, and an optional interval for deliberately skipped fixes. Play uses a monotonic clock and targets one fix per second. A repeating route includes its last waypoint and starts the next pass one second later. Pause freezes route progress and sends no new fixes until Resume.
 
-The recent injection list keeps the last 120 entries and distinguishes planned offsets, submissions, acceptance and planned gaps. The counters show accepted fixes and ticks skipped due to delays. Use **Stop playback** to clear mock mode. Leaving the route screen or backgrounding the app also ends playback. Run logs and route drafts are currently kept in memory.
+The recent injection list keeps the last 120 entries and distinguishes planned offsets, submissions, acceptance and planned gaps. The counters show accepted fixes and ticks skipped due to delays. Use **Stop playback** to clear mock mode. Leaving the route editor ends playback. Pressing Home keeps playback running in a location foreground service. Allow app notifications to use **Pause**, **Resume**, and **Stop** from the playback notification. Real location recording and mock injection cannot run concurrently.
+
+Name and save a scenario to keep its route, waypoint speeds and waits, and playback settings on this device. Unsaved edits and recent injection logs are held in memory. If Android interrupts a run, reopen GeoFenceLab to see the warning and let it retry mock-mode cleanup. Playback only restarts when you explicitly choose **Play route**.

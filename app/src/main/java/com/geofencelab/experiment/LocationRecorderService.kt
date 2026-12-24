@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationCompat
 import com.geofencelab.MainActivity
+import com.geofencelab.probe.MockPointProbe
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -70,6 +71,11 @@ class LocationRecorderService : Service() {
         val profile = RecordingProfile.entries.find { it.name == intent?.getStringExtra(PROFILE) }
         if (id == null || profile == null || stopping) {
             if (trialId == null || stopping) scope.launch { commands.withLock { stopSelf(startId) } }
+            return START_NOT_STICKY
+        }
+        if (MockPointProbe.get(this).blocksRecording) {
+            setIssue("Stop mock location before starting real recording.", id)
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         try {

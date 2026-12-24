@@ -54,7 +54,7 @@ internal data class TrialDisplay(
 class ExperimentViewModel(application: Application) : AndroidViewModel(application) {
     private val dao = ExperimentStore.open(application).experiment()
     private val experiment = ThreeFenceExperiment(application, dao)
-    internal val mockProbe = MockPointProbe(application)
+    internal val mockProbe = MockPointProbe.get(application)
     private val busyState = MutableStateFlow(false)
     private val errorState = MutableStateFlow<String?>(null)
 
@@ -136,6 +136,10 @@ class ExperimentViewModel(application: Application) : AndroidViewModel(applicati
     private val routeDraft = MutableStateFlow<List<RouteWaypoint>>(emptyList())
     internal val route = routeDraft.asStateFlow()
 
+    internal fun loadScenario(points: List<RouteWaypoint>) {
+        if (!busyState.value && !mockProbe.playback.value.inProgress) routeDraft.value = points
+    }
+
     internal fun editWaypoint(index: Int?, waypoint: RouteWaypoint) {
         if (busyState.value) return
         val points = routeDraft.value.toMutableList()
@@ -204,6 +208,7 @@ class ExperimentViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     internal fun startRecording(id: String, profile: RecordingProfile) = act("start location recording") {
+        check(!mockProbe.blocksRecording) { "Stop mock location before starting real recording." }
         LocationRecorderService.start(getApplication<Application>(), id, profile)
     }
 
