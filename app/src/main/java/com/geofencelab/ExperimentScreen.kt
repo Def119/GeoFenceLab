@@ -47,8 +47,6 @@ import com.geofencelab.experiment.SavedFencePreset
 import com.geofencelab.experiment.RecorderCapabilities
 import com.geofencelab.experiment.SessionState
 import com.geofencelab.experiment.RecordingProfile
-import com.geofencelab.probe.MockCoordinates
-import com.geofencelab.probe.MockFenceOverlay
 import com.geofencelab.probe.MockPointProbe
 import com.geofencelab.probe.MockPointStatus
 import com.geofencelab.probe.NotificationObservation
@@ -72,7 +70,6 @@ internal fun ExperimentScreen(
     mockProbe: MockPointProbe,
     notificationStatus: NotificationProbeStatus,
     observations: List<NotificationObservation>,
-    openDeveloperOptions: () -> Unit,
     openNotificationAccess: () -> Unit,
     busy: Boolean,
     error: String?,
@@ -87,7 +84,7 @@ internal fun ExperimentScreen(
     var tab by rememberSaveable { mutableStateOf("Trial") }
     var source by rememberSaveable { mutableStateOf("Fences") }
     val tabState = rememberSaveableStateHolder()
-    val tabs = listOf("Trial", "Fences", "Mock", "Alerts", "Logs")
+    val tabs = listOf("Trial", "Fences", "Simulate", "Alerts", "Logs")
     var latitude by rememberSaveable { mutableStateOf("") }
     var longitude by rememberSaveable { mutableStateOf("") }
     val precise = capabilities.precise
@@ -104,18 +101,18 @@ internal fun ExperimentScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Text(stringResource(R.string.app_name), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
-                    if (isOpen) Button(onClick = onStop, enabled = !busy) { Text("Stop trial") }
+                    if (isOpen) Button(onClick = onStop, enabled = !busy) { TransportButtonLabel(R.drawable.ic_stop, "Stop trial") }
                 }
                 if (mockStatus.active || mockStatus.busy) {
                     Button(
                         onClick = mockProbe::stop,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Emergency stop mock location") }
+                    ) { TransportButtonLabel(R.drawable.ic_stop, "Emergency stop mock location") }
                 }
                 PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
                     tabs.forEach { name ->
-                        Tab(selected = tab == name, onClick = { tab = name }, text = { Text(name) })
+                        Tab(selected = tab == name, onClick = { if (name == "Simulate") onOpenRoute() else tab = name }, text = { Text(name) })
                     }
                 }
                 Box(Modifier.weight(1f)) {
@@ -280,26 +277,6 @@ internal fun ExperimentScreen(
                                     openNotificationAccess,
                                 )
                             }
-                            if (tab == "Mock") item {
-                                val useTrial = isOpen || fences.isEmpty()
-                                val overlays = if (useTrial) {
-                                    trial?.attempts.orEmpty().filter { it.result == "Registered" }.map {
-                                        MockFenceOverlay(it.label, MockCoordinates(it.latitude, it.longitude), it.radiusMeters)
-                                    }
-                                } else {
-                                    fences.map {
-                                        MockFenceOverlay(it.label, MockCoordinates(it.latitude, it.longitude), it.radiusMeters)
-                                    }
-                                }
-                                val overlayLabel = when {
-                                    isOpen -> "Trial fences"
-                                    useTrial -> "Last trial fences"
-                                    else -> "Draft fences"
-                                }
-                                OutlinedButton(onClick = onOpenRoute) { Text("Route editor") }
-                                MockPointControls(mockStatus, mockProbe, openDeveloperOptions, overlays, overlayLabel)
-                            }
-
                             if (tab == "Alerts") items(
                                 observations.filter { notificationStatus.trialId == null && (notificationStatus.sessionId == null || it.sessionId == notificationStatus.sessionId) },
                                 key = { "notification-${it.id}" },
@@ -336,7 +313,7 @@ private fun HistoryClockIcon() {
 }
 
 @Composable
-private fun CallbackItem(batch: CallbackBatch, labels: Map<String, String>, started: Long) {
+internal fun CallbackItem(batch: CallbackBatch, labels: Map<String, String>, started: Long) {
     val ids = JSONArray(batch.requestIdsJson)
     val fences = List(ids.length()) { ids.getString(it) }.joinToString { labels[it] ?: it }
     val transition = when (batch.transition) {

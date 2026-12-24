@@ -21,11 +21,27 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.geofencelab.experiment.FenceDefinition
 import com.geofencelab.probe.MockCoordinates
 import com.geofencelab.probe.MockFenceOverlay
 import com.geofencelab.probe.MockMapOffset
 import com.geofencelab.probe.offsetTo
 import kotlin.math.min
+
+internal data class FenceMapOverlays(val circles: List<MockFenceOverlay>, val label: String)
+
+internal fun fenceMapOverlays(trial: TrialDisplay?, draft: List<FenceDefinition>): FenceMapOverlays {
+    val open = trial?.trial?.let { it.stoppedAtMillis == null } == true
+    if (!open && draft.isNotEmpty()) {
+        return FenceMapOverlays(draft.map {
+            MockFenceOverlay(it.label, MockCoordinates(it.latitude, it.longitude), it.radiusMeters)
+        }, "Draft fences")
+    }
+    val registered = trial?.attempts.orEmpty().filter { it.result == "Registered" }.map {
+        MockFenceOverlay(it.label, MockCoordinates(it.latitude, it.longitude), it.radiusMeters)
+    }
+    return FenceMapOverlays(registered, if (open) "Trial fences" else "Last trial fences")
+}
 
 private data class PlottedFence(val fence: MockFenceOverlay, val offset: MockMapOffset)
 
@@ -66,6 +82,7 @@ internal fun MockJumpMap(
     enabled: Boolean,
     route: List<MockCoordinates> = emptyList(),
     shownLocation: MockCoordinates? = null,
+    routeEditor: Boolean = false,
     onJump: (MockCoordinates) -> Unit,
 ) {
     val jump by rememberUpdatedState(onJump)
@@ -77,8 +94,14 @@ internal fun MockJumpMap(
     val label = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
     Canvas(
-        Modifier.fillMaxWidth().height(184.dp)
-            .semantics { contentDescription = if (route.isEmpty()) "Offline jump map, ${fences.size} fence circles, north is up" else "Offline route map, ${route.size} waypoints, north is up" }
+        Modifier.fillMaxWidth().height(if (routeEditor) 252.dp else 184.dp)
+            .semantics {
+                contentDescription = if (routeEditor) {
+                    "Offline route map, ${route.size} waypoints, ${fences.size} fence circles, north is up"
+                } else {
+                    "Offline jump map, ${fences.size} fence circles, north is up"
+                }
+            }
             .pointerInput(anchor, viewport, enabled) {
                 if (enabled) detectTapGestures { tap ->
                     val destination = viewport.mapOffset(tap, size.width.toFloat(), size.height.toFloat())
@@ -105,7 +128,7 @@ internal fun MockJumpMap(
             if (labelAnchors.none { (center - it).getDistance() < 56.dp.toPx() }) {
                 labelAnchors += center
                 drawText(
-                    measurer, plotted.fence.label.take(18),
+                    measurer, if (routeEditor) "${plotted.fence.label.take(18)} · ${plotted.fence.radiusMeters} m" else plotted.fence.label.take(18),
                     topLeft = center + Offset(5.dp.toPx(), 5.dp.toPx()), style = TextStyle(color = label, fontSize = 11.sp),
                 )
             }
@@ -118,6 +141,7 @@ internal fun MockJumpMap(
             }
             drawPath(path, marker, style = Stroke(2.dp.toPx()))
             pixels.forEach { drawCircle(marker, 3.dp.toPx(), it) }
+            drawCircle(marker, 6.dp.toPx(), pixels.first(), style = Stroke(2.dp.toPx()))
         }
         if (showPoint || shownLocation != null) {
             val offset = shownLocation?.let(anchor::offsetTo) ?: MockMapOffset(0.0, 0.0)

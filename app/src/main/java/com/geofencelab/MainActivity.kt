@@ -108,7 +108,6 @@ class MainActivity : ComponentActivity() {
                     mockProbe = model.mockProbe,
                     notificationStatus = notificationStatus,
                     observations = observations,
-                    openDeveloperOptions = { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
                     openNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
                     trial = trial,
                     busy = busy,

@@ -237,7 +237,7 @@ internal class MockPointProbe private constructor(context: Context) {
         client.setMockLocation(location).await()
     }
 
-    fun playRoute(points: List<RouteWaypoint>, options: PlaybackOptions) {
+    fun playRoute(points: List<RouteWaypoint>, options: PlaybackOptions, referenceTrialId: String? = null) {
         if (routeState.value.inProgress || state.value.active || state.value.busy) return
         if (points.size < 2) return
         if (LocationRecorderService.running.value) {
@@ -255,7 +255,10 @@ internal class MockPointProbe private constructor(context: Context) {
             return
         }
         val token = ++revision
-        routeState.value = RoutePlaybackStatus(PlaybackPhase.STARTING, durationMillis = timeline.durationMillis)
+        routeState.value = RoutePlaybackStatus(
+            PlaybackPhase.STARTING, durationMillis = timeline.durationMillis,
+            startedElapsedMillis = SystemClock.elapsedRealtime(), referenceTrialId = referenceTrialId,
+        )
         foreground = CompletableDeferred()
         routeJob = scope.launch {
             var outcome = PlaybackPhase.COMPLETE

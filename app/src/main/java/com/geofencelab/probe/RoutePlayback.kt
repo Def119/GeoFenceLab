@@ -140,6 +140,8 @@ internal data class RoutePlaybackStatus(
     val message: String? = null,
     val events: List<InjectionEvent> = emptyList(),
     val point: MockCoordinates? = null,
+    val startedElapsedMillis: Long? = null,
+    val referenceTrialId: String? = null,
 ) {
     val inProgress: Boolean
         get() = phase in setOf(PlaybackPhase.STARTING, PlaybackPhase.PLAYING, PlaybackPhase.PAUSED, PlaybackPhase.STOPPING)

@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.OutlinedButton
@@ -35,15 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.geofencelab.probe.MockCoordinates
 import com.geofencelab.probe.MockFenceOverlay
 import com.geofencelab.probe.fenceProximity
 import com.geofencelab.probe.MockPointProbe
 import com.geofencelab.probe.MockPointStatus
-import com.geofencelab.probe.MockReadiness
 import com.geofencelab.probe.NotificationObservation
 import com.geofencelab.probe.NotificationProbe
 import com.geofencelab.probe.NotificationProbeStatus
@@ -53,7 +49,6 @@ import java.util.Locale
 internal fun MockPointControls(
     status: MockPointStatus,
     probe: MockPointProbe,
-    openDeveloperOptions: () -> Unit,
     overlays: List<MockFenceOverlay>,
     overlayLabel: String,
 ) {
@@ -72,33 +67,7 @@ internal fun MockPointControls(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Manual simulation", style = MaterialTheme.typography.titleLarge)
-        Text("Select GeoFenceLab as the mock location app. Other apps may receive simulated fixes.")
-        val readiness = status.readiness
-        val expandDeveloperOptions = readiness != null && readiness != MockReadiness.READY
-        val canOpenSettings = !status.active && !status.busy
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedButton(onClick = probe::checkReadiness, modifier = Modifier.weight(1f), enabled = !status.busy) {
-                Text("Check readiness")
-            }
-            if (expandDeveloperOptions) {
-                Button(onClick = openDeveloperOptions, modifier = Modifier.weight(1f), enabled = canOpenSettings) {
-                    Text("Open dev options")
-                }
-            } else {
-                OutlinedIconButton(
-                    onClick = openDeveloperOptions,
-                    enabled = canOpenSettings,
-                    modifier = Modifier.size(48.dp).semantics { contentDescription = "Open dev options" },
-                ) {
-                    DeveloperOptionsIcon()
-                }
-            }
-        }
-        readiness?.let { Text(it.message, style = MaterialTheme.typography.bodyMedium) }
+        Text("Other apps may receive simulated fixes.")
         val keyboard = KeyboardOptions(autoCorrectEnabled = false)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
@@ -170,7 +139,7 @@ internal fun MockPointControls(
 }
 
 @Composable
-private fun DeveloperOptionsIcon() {
+internal fun DeveloperOptionsIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(20.dp)) {
         val stroke = 1.5.dp.toPx()
@@ -246,7 +215,9 @@ internal fun NotificationControls(
             ) { Text(if (activeTrialId == null) "Start notification observation" else "Observe for this trial") }
         } else {
             Text(if (status.trialId == null) "Observing $target in standalone probe" else "Observing $target for this trial")
-            Button(onClick = { NotificationProbe.stop() }) { Text("Stop notification observation") }
+            Button(onClick = { NotificationProbe.stop() }) {
+                TransportButtonLabel(R.drawable.ic_stop, "Stop notification observation")
+            }
         }
         status.message?.let { Text(it) }
     }

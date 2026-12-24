@@ -114,7 +114,7 @@ internal fun FenceEditor(
                             modifier = Modifier.size(48.dp).semantics {
                                 contentDescription = "Delete preset ${preset.name}"
                             },
-                        ) { PresetTrashIcon() }
+                        ) { TrashIcon() }
                     }
                     if (index < presets.lastIndex) HorizontalDivider()
                 }
@@ -144,7 +144,7 @@ internal fun FenceEditor(
 }
 
 @Composable
-private fun PresetTrashIcon() {
+internal fun TrashIcon() {
     val color = LocalContentColor.current
     Canvas(Modifier.size(20.dp)) {
         val w = size.width

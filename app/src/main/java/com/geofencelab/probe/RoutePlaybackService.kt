@@ -11,6 +11,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.geofencelab.MainActivity
+import com.geofencelab.R
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -72,8 +73,10 @@ class RoutePlaybackService : Service() {
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setContentIntent(open)
-        if (paused || phase == PlaybackPhase.PLAYING) builder.addAction(0, if (paused) "Resume" else "Pause", pause)
-        return builder.addAction(0, "Stop", stop).build()
+        if (paused || phase == PlaybackPhase.PLAYING) {
+            builder.addAction(if (paused) R.drawable.ic_play else R.drawable.ic_pause, if (paused) "Resume" else "Pause", pause)
+        }
+        return builder.addAction(R.drawable.ic_stop, "Stop", stop).build()
     }
 
     override fun onDestroy() {

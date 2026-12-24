@@ -16,6 +16,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.location.LocationCompat
 import com.geofencelab.MainActivity
+import com.geofencelab.R
 import com.geofencelab.probe.MockPointProbe
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
@@ -222,7 +223,7 @@ class LocationRecorderService : Service() {
             .setContentText(profile.label)
             .setOngoing(true)
             .setContentIntent(open)
-            .addAction(0, "Stop trial", stop)
+            .addAction(R.drawable.ic_stop, "Stop trial", stop)
             .build()
     }
 
