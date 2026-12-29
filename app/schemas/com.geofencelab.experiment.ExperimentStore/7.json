@@ -1,0 +1,599 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 7,
+    "identityHash": "70cb9a6b3a0f90a44aea86b4f2a2edf5",
+    "entities": [
+      {
+        "tableName": "Trial",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `startedAtMillis` INTEGER NOT NULL, `startedElapsedMillis` INTEGER NOT NULL, `stoppedAtMillis` INTEGER, `cleanupError` TEXT, `state` TEXT NOT NULL DEFAULT 'STARTING', `processId` TEXT, `stoppedElapsedMillis` INTEGER, `recordingProfile` TEXT, `recordingActive` INTEGER NOT NULL DEFAULT 0, `recordingIssue` TEXT, `sweepId` TEXT, `sweepLabel` TEXT, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMillis",
+            "columnName": "startedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedElapsedMillis",
+            "columnName": "startedElapsedMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stoppedAtMillis",
+            "columnName": "stoppedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cleanupError",
+            "columnName": "cleanupError",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'STARTING'"
+          },
+          {
+            "fieldPath": "processId",
+            "columnName": "processId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "stoppedElapsedMillis",
+            "columnName": "stoppedElapsedMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "recordingProfile",
+            "columnName": "recordingProfile",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "recordingActive",
+            "columnName": "recordingActive",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "recordingIssue",
+            "columnName": "recordingIssue",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sweepId",
+            "columnName": "sweepId",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "sweepLabel",
+            "columnName": "sweepLabel",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "FenceAttempt",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`requestId` TEXT NOT NULL, `trialId` TEXT NOT NULL, `label` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `result` TEXT, `completedAtMillis` INTEGER, `completedElapsedMillis` INTEGER, `radiusMeters` INTEGER NOT NULL DEFAULT 150, `transitions` INTEGER NOT NULL DEFAULT 7, `initialTriggers` INTEGER NOT NULL DEFAULT 0, `dwellSeconds` INTEGER NOT NULL DEFAULT 60, `expiryMinutes` INTEGER NOT NULL DEFAULT 30, `responsivenessSeconds` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`requestId`), FOREIGN KEY(`trialId`) REFERENCES `Trial`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "requestId",
+            "columnName": "requestId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trialId",
+            "columnName": "trialId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "result",
+            "columnName": "result",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "completedAtMillis",
+            "columnName": "completedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "completedElapsedMillis",
+            "columnName": "completedElapsedMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "radiusMeters",
+            "columnName": "radiusMeters",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "150"
+          },
+          {
+            "fieldPath": "transitions",
+            "columnName": "transitions",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "7"
+          },
+          {
+            "fieldPath": "initialTriggers",
+            "columnName": "initialTriggers",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "dwellSeconds",
+            "columnName": "dwellSeconds",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "60"
+          },
+          {
+            "fieldPath": "expiryMinutes",
+            "columnName": "expiryMinutes",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "30"
+          },
+          {
+            "fieldPath": "responsivenessSeconds",
+            "columnName": "responsivenessSeconds",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "requestId"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_FenceAttempt_trialId",
+            "unique": false,
+            "columnNames": [
+              "trialId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_FenceAttempt_trialId` ON `${TABLE_NAME}` (`trialId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "Trial",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "trialId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "CallbackBatch",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `trialId` TEXT NOT NULL, `receivedAtMillis` INTEGER NOT NULL, `receivedElapsedMillis` INTEGER NOT NULL, `transition` INTEGER, `errorCode` INTEGER, `requestIdsJson` TEXT NOT NULL, `fixElapsedNanos` INTEGER, `fixAtMillis` INTEGER, `fixLatitude` REAL, `fixLongitude` REAL, `fixAccuracyMeters` REAL, FOREIGN KEY(`trialId`) REFERENCES `Trial`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trialId",
+            "columnName": "trialId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedAtMillis",
+            "columnName": "receivedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedElapsedMillis",
+            "columnName": "receivedElapsedMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transition",
+            "columnName": "transition",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "errorCode",
+            "columnName": "errorCode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "requestIdsJson",
+            "columnName": "requestIdsJson",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fixElapsedNanos",
+            "columnName": "fixElapsedNanos",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fixAtMillis",
+            "columnName": "fixAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fixLatitude",
+            "columnName": "fixLatitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fixLongitude",
+            "columnName": "fixLongitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fixAccuracyMeters",
+            "columnName": "fixAccuracyMeters",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_CallbackBatch_trialId",
+            "unique": false,
+            "columnNames": [
+              "trialId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_CallbackBatch_trialId` ON `${TABLE_NAME}` (`trialId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "Trial",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "trialId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "NotificationObservation",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `notificationId` INTEGER NOT NULL, `kind` TEXT NOT NULL, `postTimeMillis` INTEGER NOT NULL, `observedAtMillis` INTEGER NOT NULL, `observedElapsedMillis` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "packageName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notificationId",
+            "columnName": "notificationId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "postTimeMillis",
+            "columnName": "postTimeMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedAtMillis",
+            "columnName": "observedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedElapsedMillis",
+            "columnName": "observedElapsedMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_NotificationObservation_sessionId",
+            "unique": false,
+            "columnNames": [
+              "sessionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NotificationObservation_sessionId` ON `${TABLE_NAME}` (`sessionId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "SavedFencePreset",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`name` TEXT NOT NULL, `json` TEXT NOT NULL, PRIMARY KEY(`name`))",
+        "fields": [
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "json",
+            "columnName": "json",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "name"
+          ]
+        }
+      },
+      {
+        "tableName": "RecordedFix",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `trialId` TEXT NOT NULL, `fixElapsedNanos` INTEGER NOT NULL, `fixAtMillis` INTEGER NOT NULL, `receivedElapsedMillis` INTEGER NOT NULL, `receivedAtMillis` INTEGER NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `accuracyMeters` REAL, `mock` INTEGER NOT NULL, FOREIGN KEY(`trialId`) REFERENCES `Trial`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trialId",
+            "columnName": "trialId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fixElapsedNanos",
+            "columnName": "fixElapsedNanos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fixAtMillis",
+            "columnName": "fixAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedElapsedMillis",
+            "columnName": "receivedElapsedMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "receivedAtMillis",
+            "columnName": "receivedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accuracyMeters",
+            "columnName": "accuracyMeters",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "mock",
+            "columnName": "mock",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_RecordedFix_trialId_fixElapsedNanos",
+            "unique": true,
+            "columnNames": [
+              "trialId",
+              "fixElapsedNanos"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_RecordedFix_trialId_fixElapsedNanos` ON `${TABLE_NAME}` (`trialId`, `fixElapsedNanos`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "Trial",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "trialId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "NotificationCoverage",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `trialId` TEXT NOT NULL, `packageName` TEXT NOT NULL, `processId` TEXT NOT NULL, `startedAtMillis` INTEGER NOT NULL, `startedElapsedMillis` INTEGER NOT NULL, `endedAtMillis` INTEGER, `endedElapsedMillis` INTEGER, `endReason` TEXT, PRIMARY KEY(`id`), FOREIGN KEY(`trialId`) REFERENCES `Trial`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "trialId",
+            "columnName": "trialId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "packageName",
+            "columnName": "packageName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "processId",
+            "columnName": "processId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMillis",
+            "columnName": "startedAtMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedElapsedMillis",
+            "columnName": "startedElapsedMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtMillis",
+            "columnName": "endedAtMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endedElapsedMillis",
+            "columnName": "endedElapsedMillis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endReason",
+            "columnName": "endReason",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_NotificationCoverage_trialId",
+            "unique": false,
+            "columnNames": [
+              "trialId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_NotificationCoverage_trialId` ON `${TABLE_NAME}` (`trialId`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "Trial",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "trialId"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '70cb9a6b3a0f90a44aea86b4f2a2edf5')"
+    ]
+  }
+}

@@ -18,11 +18,13 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 
 class RoutePlaybackService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val probe by lazy { MockPointProbe.get(this) }
+    private var endingNormally = false
     private val manager by lazy { getSystemService(NotificationManager::class.java) }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -47,11 +49,14 @@ class RoutePlaybackService : Service() {
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
+                endingNormally = false
+                val started = probe.playback.value.startedElapsedMillis
                 scope.launch {
-                    probe.playback.map { it.phase }.distinctUntilChanged().collect { phase ->
-                        if (probe.playback.value.inProgress) manager.notify(ID, notification(phase))
-                        else stopSelf()
-                    }
+                    probe.playback.takeWhile { it.startedElapsedMillis == started && it.inProgress }
+                        .map { it.phase }.distinctUntilChanged()
+                        .collect { manager.notify(ID, notification(it)) }
+                    endingNormally = true
+                    stopSelf(startId)
                 }
             }
         }
@@ -81,7 +86,7 @@ class RoutePlaybackService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
-        if (probe.playback.value.inProgress && probe.playback.value.phase != PlaybackPhase.STOPPING) probe.stop()
+        if (!endingNormally && probe.playback.value.inProgress && probe.playback.value.phase != PlaybackPhase.STOPPING) probe.stop()
         super.onDestroy()
     }
 

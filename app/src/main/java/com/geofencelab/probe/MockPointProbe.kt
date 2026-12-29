@@ -57,6 +57,11 @@ internal data class MockPointStatus(
     val acceptedFixes: Int = 0,
 )
 
+internal data class RouteTrialHooks(
+    val begin: suspend () -> Unit,
+    val finish: suspend (PlaybackPhase, String?) -> Unit,
+)
+
 internal class MockPointProbe private constructor(context: Context) {
     companion object {
         @Volatile private var instance: MockPointProbe? = null
@@ -240,7 +245,12 @@ internal class MockPointProbe private constructor(context: Context) {
         return location
     }
 
-    fun playRoute(points: List<RouteWaypoint>, options: PlaybackOptions, referenceTrialId: String? = null) {
+    fun playRoute(
+        points: List<RouteWaypoint>,
+        options: PlaybackOptions,
+        referenceTrialId: String? = null,
+        trialHooks: RouteTrialHooks? = null,
+    ) {
         if (routeState.value.inProgress || state.value.active || state.value.busy) return
         if (points.size < 2) return
         if (LocationRecorderService.running.value) {
@@ -279,16 +289,36 @@ internal class MockPointProbe private constructor(context: Context) {
                         state.value = state.value.copy(busy = false, message = "Route mock mode active.")
                     }
                 }
+                if (token == revision && trialHooks != null) {
+                    // Prime the provider at the validated outside waypoint before registering fences.
+                    val outside = timeline.pointAt(0)
+                    withTimeout(8_000) { sendPoint(outside, options.accuracyMeters) }
+                    delay(1_000)
+                    withTimeout(8_000) { sendPoint(outside, options.accuracyMeters) }
+                    trialHooks.begin()
+                }
                 if (token == revision) runRoute(timeline, options, token, referenceTrialId)
             } catch (cancelled: CancellationException) {
-                if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
+                if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) {
+                    outcome = PlaybackPhase.STOPPED
+                    throw cancelled
+                }
                 outcome = PlaybackPhase.FAILED
                 reason = "Play services timed out."
             } catch (error: Exception) {
                 outcome = PlaybackPhase.FAILED
-                reason = "Route stopped: ${describe(error)}."
+                reason = if (trialHooks != null && error is IllegalStateException) error.message
+                    else "Route stopped: ${describe(error)}."
             } finally {
                 withContext(NonCancellable) {
+                    if (trialHooks != null) {
+                        try {
+                            trialHooks.finish(outcome, reason)
+                        } catch (_: Exception) {
+                            outcome = PlaybackPhase.FAILED
+                            reason = "Could not close the sweep trial. Check fence cleanup before retrying."
+                        }
+                    }
                     operation.withLock {
                         routeClock = null
                         if (token == revision) {
@@ -390,14 +420,17 @@ internal class MockPointProbe private constructor(context: Context) {
     }
 
     fun stop() {
+        if (routeState.value.phase == PlaybackPhase.STOPPING) return
         revision++
         val stoppingRoute = routeState.value.inProgress
         if (stoppingRoute) routeState.value = routeState.value.copy(phase = PlaybackPhase.STOPPING)
-        routeJob?.cancel()
+        val finishing = routeJob
+        finishing?.cancel()
         routeJob = null
         hold?.cancel()
         hold = null
         scope.launch {
+            finishing?.join()
             operation.withLock {
                 if (state.value.active) disable()
                 if (stoppingRoute) {

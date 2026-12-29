@@ -68,7 +68,7 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit, op
                                 Modifier.fillMaxWidth().clickable { selectedId = trial.id }.padding(vertical = 8.dp),
                             ) {
                                 Text(formatTime(trial.startedAtMillis), style = MaterialTheme.typography.titleMedium)
-                                Text(trial.recordingProfile?.replace('_', ' ')?.lowercase() ?: "Fence monitoring")
+                                Text(trial.sweepLabel ?: trial.recordingProfile?.replace('_', ' ')?.lowercase() ?: "Fence monitoring")
                             }
                             HorizontalDivider()
                         }
@@ -142,6 +142,8 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(formatTime(current.startedAtMillis), style = MaterialTheme.typography.titleLarge)
         Text("Stopped ${current.stoppedAtMillis?.let(::formatTime).orEmpty()}")
+        current.sweepLabel?.let { Text(it) }
+        if (current.sweepId != null) current.recordingIssue?.let { Text(it) }
         OutlinedButton(onClick = { comparing = true }) { Text("Compare fences") }
         counts?.let {
             Text("Callback batches · Enter ${it.enter} · Exit ${it.exit} · Dwell ${it.dwell}")

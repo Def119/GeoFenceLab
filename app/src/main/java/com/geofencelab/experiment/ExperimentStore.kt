@@ -37,6 +37,8 @@ data class Trial(
     val recordingProfile: String? = null,
     @ColumnInfo(defaultValue = "0") val recordingActive: Boolean = false,
     val recordingIssue: String? = null,
+    val sweepId: String? = null,
+    val sweepLabel: String? = null,
 )
 
 @Entity(
@@ -355,8 +357,8 @@ abstract class ExperimentDao {
 
 @Database(
     entities = [Trial::class, FenceAttempt::class, CallbackBatch::class, NotificationObservation::class, SavedFencePreset::class, RecordedFix::class, NotificationCoverage::class],
-    version = 6,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+    version = 7,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
     exportSchema = true,
 )
 abstract class ExperimentStore : RoomDatabase() {

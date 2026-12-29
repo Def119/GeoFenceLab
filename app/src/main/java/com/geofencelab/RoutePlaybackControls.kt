@@ -54,6 +54,7 @@ internal fun RoutePlaybackControls(
     referenceTrialId: String?,
     onLoad: (List<RouteWaypoint>) -> Unit,
     visible: Boolean,
+    sweeping: Boolean,
 ) {
     var repeat by rememberSaveable { mutableStateOf(false) }
     var reverse by rememberSaveable { mutableStateOf(false) }
@@ -129,7 +130,7 @@ internal fun RoutePlaybackControls(
                     )
                 }
                 Button(onClick = probe::stop, enabled = status.phase != PlaybackPhase.STOPPING) {
-                    TransportButtonLabel(R.drawable.ic_stop, "Stop playback")
+                    TransportButtonLabel(R.drawable.ic_stop, if (sweeping) "Stop sweep" else "Stop playback")
                 }
             }
         }
