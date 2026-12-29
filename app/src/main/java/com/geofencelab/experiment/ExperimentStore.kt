@@ -199,6 +199,14 @@ abstract class ExperimentDao {
         }
     }
 
+    @Transaction
+    open suspend fun appendSimulationFix(fix: RecordedFix) {
+        val trial = activeTrial()
+        if (trial?.id == fix.trialId && trial.state == SessionState.ACTIVE && !trial.recordingActive) {
+            insertFixes(listOf(fix))
+        }
+    }
+
     @Update
     abstract suspend fun updateTrial(trial: Trial)
 

@@ -4,6 +4,8 @@ import android.app.Application
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.geofencelab.analysis.TrialComparison
+import com.geofencelab.analysis.compareTrial
 import com.geofencelab.experiment.CallbackBatch
 import com.geofencelab.experiment.ExperimentStore
 import com.geofencelab.experiment.FenceAttempt
@@ -37,6 +39,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -186,6 +189,16 @@ class ExperimentViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     internal fun history(limit: Int) = dao.trialHistory(limit + 1)
+    internal suspend fun compareClosedTrial(id: String, mock: Boolean): TrialComparison = withContext(Dispatchers.IO) {
+        val trial = dao.closedTrial(id).first() ?: error("The stopped trial is no longer available.")
+        val samples = dao.recordedRoute(id, 20_001)
+        if (samples.size > 20_000) {
+            return@withContext TrialComparison(0, emptyList(), "This trial exceeds the 20,000-sample comparison limit.")
+        }
+        compareTrial(trial, dao.attempts(id).first(), samples, dao.callbacks(id).first(),
+            dao.notificationCoverage(id).first(), dao.trialNotifications(id).first(), mock)
+    }
+
     internal fun closedTrial(id: String) = dao.closedTrial(id)
     internal fun historyCounts(id: String) = dao.historyCounts(id)
     internal fun historyFences(id: String) = dao.attempts(id)

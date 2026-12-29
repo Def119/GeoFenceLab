@@ -48,18 +48,20 @@ class PhaseTwoDeviceTest {
                 if (!locked) it.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 probe = MockPointProbe.get(it)
             }
+            val trialId: String
             try {
                 experiment.start(listOf(FenceDefinition("Phase 2 synthetic reference", center.latitude,
                     center.longitude, radiusMeters = 150, transitions = Geofence.GEOFENCE_TRANSITION_ENTER,
                     expiryMinutes = 3, responsivenessSeconds = 0)))
                 val trial = checkNotNull(dao.activeTrial())
+                trialId = trial.id
                 check(dao.attempts(trial.id).first().single().result == "Registered")
                 val route = listOf(
                     RouteWaypoint(center.offset(-500.0, 0.0), 180.0, 12),
                     RouteWaypoint(center, 180.0, 44),
                     RouteWaypoint(center.offset(500.0, 0.0), 180.0, 10),
                 )
-                activity.onActivity { probe.playRoute(route, PlaybackOptions(skipEvery = 5)) }
+                activity.onActivity { probe.playRoute(route, PlaybackOptions(skipEvery = 5), trial.id) }
                 withTimeout(15_000) { probe.playback.first { it.accepted >= 2 } }
                 if (locked) {
                     shell("input keyevent KEYCODE_SLEEP")
@@ -86,6 +88,7 @@ class PhaseTwoDeviceTest {
                 if (locked) shell("input keyevent KEYCODE_WAKEUP")
                 experiment.stop()
             }
+            check(dao.recordedRoute(trialId, 120).count { it.mock } >= 2) { "Accepted route fixes were not saved." }
         }
     }
 

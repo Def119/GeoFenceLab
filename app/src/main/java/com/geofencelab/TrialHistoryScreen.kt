@@ -86,6 +86,11 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit, op
 
 @Composable
 private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () -> Unit, openRoute: () -> Unit) {
+    var comparing by rememberSaveable { mutableStateOf(false) }
+    if (comparing) {
+        TrialComparisonScreen(id, model) { comparing = false }
+        return
+    }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var focused by rememberSaveable { mutableStateOf<String?>(null) }
@@ -137,6 +142,7 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(formatTime(current.startedAtMillis), style = MaterialTheme.typography.titleLarge)
         Text("Stopped ${current.stoppedAtMillis?.let(::formatTime).orEmpty()}")
+        OutlinedButton(onClick = { comparing = true }) { Text("Compare fences") }
         counts?.let {
             Text("Callback batches · Enter ${it.enter} · Exit ${it.exit} · Dwell ${it.dwell}")
             Text("${it.errors} errors · ${it.unknown} unknown · ${it.fixes} fixes · ${it.notifications} notifications")

@@ -5,7 +5,9 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
+import com.geofencelab.experiment.ExperimentStore
 import com.geofencelab.experiment.LocationRecorderService
+import com.geofencelab.experiment.RecordedFix
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import android.location.Location
@@ -226,7 +228,7 @@ internal class MockPointProbe private constructor(context: Context) {
         }
     }
 
-    private suspend fun sendPoint(coordinates: MockCoordinates, accuracyMeters: Float = 5f) {
+    private suspend fun sendPoint(coordinates: MockCoordinates, accuracyMeters: Float = 5f): Location {
         val location = Location("fused").apply {
             latitude = coordinates.latitude
             longitude = coordinates.longitude
@@ -235,6 +237,7 @@ internal class MockPointProbe private constructor(context: Context) {
             elapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
         }
         client.setMockLocation(location).await()
+        return location
     }
 
     fun playRoute(points: List<RouteWaypoint>, options: PlaybackOptions, referenceTrialId: String? = null) {
@@ -276,7 +279,7 @@ internal class MockPointProbe private constructor(context: Context) {
                         state.value = state.value.copy(busy = false, message = "Route mock mode active.")
                     }
                 }
-                if (token == revision) runRoute(timeline, options, token)
+                if (token == revision) runRoute(timeline, options, token, referenceTrialId)
             } catch (cancelled: CancellationException) {
                 if (cancelled !is kotlinx.coroutines.TimeoutCancellationException) throw cancelled
                 outcome = PlaybackPhase.FAILED
@@ -310,7 +313,7 @@ internal class MockPointProbe private constructor(context: Context) {
         routeState.value = current.copy(phase = if (clock.paused) PlaybackPhase.PAUSED else PlaybackPhase.PLAYING)
     }
 
-    private suspend fun runRoute(timeline: RouteTimeline, options: PlaybackOptions, token: Int) {
+    private suspend fun runRoute(timeline: RouteTimeline, options: PlaybackOptions, token: Int, referenceTrialId: String?) {
         val clock = PlaybackTime(SystemClock::elapsedRealtime)
         val wallStart = SystemClock.elapsedRealtime()
         routeClock = clock
@@ -343,12 +346,13 @@ internal class MockPointProbe private constructor(context: Context) {
                 operation.withLock {
                     if (token != revision) return@withLock
                     val submitted = SystemClock.elapsedRealtime() - wallStart
-                    try {
-                        withTimeout(8_000) { sendPoint(point, options.accuracyMeters) }
+                    val fix = try {
+                        val location = withTimeout(8_000) { sendPoint(point, options.accuracyMeters) }
                         val accepted = SystemClock.elapsedRealtime() - wallStart
                         recordInjection(InjectionEvent(tick, planned, submitted, accepted, "Accepted"))
                         routeState.value = routeState.value.copy(point = point)
                         state.value = state.value.copy(point = point, acceptedFixes = state.value.acceptedFixes + 1)
+                        location
                     } catch (error: Exception) {
                         val message = if (error is kotlinx.coroutines.TimeoutCancellationException) "Timed out"
                             else if (error is CancellationException) "Stopped before acceptance confirmed"
@@ -356,10 +360,24 @@ internal class MockPointProbe private constructor(context: Context) {
                         recordInjection(InjectionEvent(tick, planned, submitted, null, message))
                         throw error
                     }
+                    if (referenceTrialId != null) {
+                        saveAcceptedRouteFix(referenceTrialId, fix)
+                    }
                 }
             }
             if (schedule.isTerminal(tick)) return
             next = tick + 1
+        }
+    }
+
+    private suspend fun saveAcceptedRouteFix(trialId: String, fix: Location) {
+        val sample = RecordedFix(
+            trialId = trialId, fixElapsedNanos = fix.elapsedRealtimeNanos, fixAtMillis = fix.time,
+            receivedElapsedMillis = SystemClock.elapsedRealtime(), receivedAtMillis = System.currentTimeMillis(),
+            latitude = fix.latitude, longitude = fix.longitude, accuracyMeters = fix.accuracy, mock = true,
+        )
+        withContext(Dispatchers.IO) {
+            ExperimentStore.open(app).experiment().appendSimulationFix(sample)
         }
     }
 
