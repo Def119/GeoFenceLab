@@ -122,3 +122,13 @@ The sweep uses the fence draft when available, or the registered fences from the
 Open **History → Compare runs** to select two stopped trials and compare their results. Export a redacted JSON or CSV report from that comparison or from **Compare fences** on a single trial. These reports omit names, package identifiers, and precise coordinates.
 
 To share the actual route, open **Compare fences** on a single trial, choose the sample type, and confirm **Export exact route**. This saves the precise points as GPX, which you can reopen with **Import GPX/KML**.
+
+## Build a standalone release
+
+Run the release build with JDK 17 and Android build-tools 37.0.0.
+
+~~~powershell
+.\gradlew.bat :app:assembleRelease
+~~~
+
+Sign the generated app-release-unsigned.apk with your GeoFenceLab release key using Android build-tools apksigner. Verify the signed APK with apksigner verify before distributing it. Keep the same signing key for future upgrades. Use -PreleasePreview for a locally signed release preview that installs alongside an existing GeoFenceLab installation with its own app data.

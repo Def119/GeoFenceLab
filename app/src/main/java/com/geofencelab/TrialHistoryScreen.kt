@@ -33,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geofencelab.experiment.TimelineEvent
@@ -87,7 +90,13 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit, op
                         }
                         items(history.orEmpty().take(visibleLimit), key = { it.id }) { trial ->
                             Column(
-                                Modifier.fillMaxWidth().clickable(enabled = !selectingRuns || trial.id in compareIds || compareIds.size < 2) {
+                                Modifier.fillMaxWidth()
+                                    .semantics { if (selectingRuns) selected = trial.id in compareIds }
+                                    .clickable(
+                                        enabled = !selectingRuns || trial.id in compareIds || compareIds.size < 2,
+                                        role = Role.Button,
+                                        onClickLabel = if (selectingRuns) "Toggle trial selection" else "Open trial",
+                                    ) {
                                     if (selectingRuns) {
                                         compareIds = ArrayList(if (trial.id in compareIds) compareIds - trial.id else compareIds + trial.id)
                                     } else {
@@ -206,7 +215,9 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
             items(events, key = { it.key }) { event ->
                 val active = focused == event.key
                 Column(
-                    Modifier.fillMaxWidth().clickable { focused = if (active) null else event.key }
+                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (active) "Hide event details" else "Show event details") {
+                        focused = if (active) null else event.key
+                    }
                         .padding(vertical = 8.dp),
                 ) {
                     LogEventRow(

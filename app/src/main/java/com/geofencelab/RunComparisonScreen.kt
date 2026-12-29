@@ -6,6 +6,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
@@ -53,7 +54,7 @@ internal fun RunComparisonScreen(ids: List<String>, model: ExperimentViewModel) 
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Text("Compare runs", style = MaterialTheme.typography.headlineMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = mock, onClick = { mock = true }, label = { Text("Mock samples") })
                 FilterChip(selected = !mock, onClick = { mock = false }, label = { Text("Real samples") })
             }
@@ -146,7 +147,7 @@ internal fun ReportExportActions(runs: List<ReportRun>, exactTrialId: String?, m
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = {
                 prepare({ json.launch("geofencelab-report.json") }) {
                     withContext(Dispatchers.Default) { encodeRedactedReport(runs, ReportFormat.JSON) }
