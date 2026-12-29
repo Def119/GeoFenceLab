@@ -58,6 +58,7 @@ internal fun TrialComparisonScreen(id: String, model: ExperimentViewModel, onBac
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
+                ReportExportActions(listOf(com.geofencelab.analysis.ReportRun(comparison, mock)), id, model)
                 Text("${comparison.sampleCount} samples · 15 s maximum evidence gap")
                 Text("Android window 6 min · Alert window 30 s. A nearby alert is a possible match.",
                     style = MaterialTheme.typography.bodySmall)

@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.geofencelab.analysis.TrialComparison
 import com.geofencelab.analysis.compareTrial
+import com.geofencelab.analysis.encodePreciseRoute
 import com.geofencelab.analysis.planSweep
 import com.geofencelab.experiment.CallbackBatch
 import com.geofencelab.experiment.ExperimentStore
@@ -252,6 +253,18 @@ class ExperimentViewModel(application: Application) : AndroidViewModel(applicati
                 sweepState.value = SweepProgress(false, "Sweep stopped after $completed of ${cases.size} trials.")
             }
         }
+    }
+
+    internal var pendingExport: String? = null
+
+    internal suspend fun exactRouteExport(id: String, mock: Boolean): String = withContext(Dispatchers.IO) {
+        encodePreciseRoute(dao.exactRoute(id, mock, MAX_ROUTE_POINTS + 1))
+    }
+
+    internal suspend fun writeExport(uri: Uri, contents: String) = withContext(Dispatchers.IO) {
+        val resolver = getApplication<Application>().contentResolver
+        val output = resolver.openOutputStream(uri, "wt") ?: error("Could not open the chosen file.")
+        output.bufferedWriter(Charsets.UTF_8).use { it.write(contents) }
     }
 
     internal suspend fun compareClosedTrial(id: String, mock: Boolean): TrialComparison = withContext(Dispatchers.IO) {

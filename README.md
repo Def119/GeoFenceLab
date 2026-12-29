@@ -116,3 +116,9 @@ Name and save a scenario to keep its route, waypoint speeds and waits, and playb
 Open **Simulate → Run sweep** with a route loaded. Enter one or more speeds and fence radii, a repetition count, and an optional observation hold at the last waypoint. The first waypoint must be outside the largest chosen radius for every fence, with room for the reported location accuracy.
 
 The sweep uses the fence draft when available, or the registered fences from the last trial. Stop any open fence trial, then keep GeoFenceLab open between runs. Each run uses fresh fence IDs and is saved to **History** with its speed, radius, and repetition. **Stop sweep** ends the current run and skips the remaining combinations.
+
+### Compare and export saved trials
+
+Open **History → Compare runs** to select two stopped trials and compare their results. Export a redacted JSON or CSV report from that comparison or from **Compare fences** on a single trial. These reports omit names, package identifiers, and precise coordinates.
+
+To share the actual route, open **Compare fences** on a single trial, choose the sample type, and confirm **Export exact route**. This saves the precise points as GPX, which you can reopen with **Import GPX/KML**.

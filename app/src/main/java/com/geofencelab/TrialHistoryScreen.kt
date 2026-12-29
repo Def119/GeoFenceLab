@@ -46,29 +46,60 @@ private const val TRAIL_POINT_TARGET = 500
 @Composable
 internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit, openRoute: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectingRuns by rememberSaveable { mutableStateOf(false) }
+    var compareIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var reviewingRuns by rememberSaveable { mutableStateOf(false) }
     var visibleLimit by rememberSaveable { mutableIntStateOf(HISTORY_PAGE_SIZE) }
     val id = selectedId
-    val back = { if (selectedId != null) selectedId = null else exit() }
+    val back = {
+        when {
+            reviewingRuns -> reviewingRuns = false
+            selectingRuns -> { selectingRuns = false; compareIds = arrayListOf() }
+            selectedId != null -> selectedId = null
+            else -> exit()
+        }
+    }
     BackHandler(onBack = back)
 
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
-                OutlinedButton(onClick = back) { Text(if (id == null) "Back to recorder" else "Back to history") }
-                if (id == null) {
+                OutlinedButton(onClick = back) {
+                    Text(if (id == null && !selectingRuns) "Back to recorder" else "Back to history")
+                }
+                if (reviewingRuns) {
+                    RunComparisonScreen(compareIds, model)
+                } else if (id == null) {
                     val history by remember(visibleLimit) { model.history(visibleLimit) }
                         .collectAsStateWithLifecycle(initialValue = null)
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
                             Text("Trial history", style = MaterialTheme.typography.headlineMedium)
                             if (history?.isEmpty() == true) Text("No stopped trials yet.")
+                            if (selectingRuns) {
+                                Text("Choose two trials to compare.")
+                                Button(onClick = { reviewingRuns = true }, enabled = compareIds.size == 2) {
+                                    Text("Compare selected runs")
+                                }
+                            } else if ((history?.size ?: 0) >= 2) {
+                                OutlinedButton(onClick = { selectingRuns = true }) { Text("Compare runs") }
+                            }
                         }
                         items(history.orEmpty().take(visibleLimit), key = { it.id }) { trial ->
                             Column(
-                                Modifier.fillMaxWidth().clickable { selectedId = trial.id }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth().clickable(enabled = !selectingRuns || trial.id in compareIds || compareIds.size < 2) {
+                                    if (selectingRuns) {
+                                        compareIds = ArrayList(if (trial.id in compareIds) compareIds - trial.id else compareIds + trial.id)
+                                    } else {
+                                        selectedId = trial.id
+                                    }
+                                }.padding(vertical = 8.dp),
                             ) {
                                 Text(formatTime(trial.startedAtMillis), style = MaterialTheme.typography.titleMedium)
                                 Text(trial.sweepLabel ?: trial.recordingProfile?.replace('_', ' ')?.lowercase() ?: "Fence monitoring")
+                                if (selectingRuns && trial.id in compareIds) {
+                                    Text("Selected as run ${compareIds.indexOf(trial.id) + 1}", color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                             HorizontalDivider()
                         }

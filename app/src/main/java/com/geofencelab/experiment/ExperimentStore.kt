@@ -304,6 +304,13 @@ abstract class ExperimentDao {
     """)
     internal abstract suspend fun recordedRoute(id: String, limit: Int): List<RecordedFix>
 
+    @Query("""
+        SELECT f.* FROM RecordedFix f JOIN Trial t ON t.id = f.trialId
+        WHERE f.trialId = :id AND t.state = 'STOPPED' AND f.mock = :mock
+        ORDER BY f.fixElapsedNanos, f.id LIMIT :limit
+    """)
+    internal abstract suspend fun exactRoute(id: String, mock: Boolean, limit: Int): List<RecordedFix>
+
     @Query("SELECT EXISTS(SELECT 1 FROM Trial WHERE id = :id AND state = 'STOPPED')")
     internal abstract suspend fun isClosed(id: String): Boolean
 
