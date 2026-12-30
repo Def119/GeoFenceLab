@@ -104,7 +104,6 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
     val summary = remember(points) { previewRoute(points) }
     val mapPoints = remember(points) { points.map { it.point } }
     val overlays = remember(trial?.trial, trial?.attempts, draftFences) { fenceMapOverlays(trial, draftFences) }
-    val anchor = overlays.circles.firstOrNull()?.center ?: mapPoints.firstOrNull()
     val canAdd = !busy && points.size < MAX_ROUTE_POINTS
     val openDeveloperOptions = { context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) }
 
@@ -188,16 +187,18 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                                         Text("${callbacks.size} fence callbacks · ${playback.accepted} fixes accepted")
                                     }
                                 }
-                                if (anchor != null) item {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        if (overlays.circles.isNotEmpty()) Text(overlays.label, style = MaterialTheme.typography.titleSmall)
-                                        MockJumpMap(
-                                            anchor, false, overlays.circles, canAdd, route = mapPoints,
-                                            shownLocation = playback.point.takeIf { playback.inProgress }, routeEditor = true,
-                                        ) { point -> model.editWaypoint(null, RouteWaypoint(point)) }
-                                        if (canAdd) Text("Tap the map to add a waypoint.", style = MaterialTheme.typography.bodyMedium)
-                                    }
-                                } else item { Text("Enter a starting coordinate or import a route to open the map.") }
+                                item {
+                                    if (overlays.circles.isNotEmpty()) Text(overlays.label, style = MaterialTheme.typography.titleSmall)
+                                    WalkingMapDialog(
+                                        fences = overlays.circles,
+                                        position = playback.point.takeIf { playback.inProgress },
+                                        waypoints = mapPoints,
+                                        onPlace = if (canAdd) ({ lat, lon ->
+                                            model.editWaypoint(null, RouteWaypoint(MockCoordinates(lat, lon)))
+                                        }) else null,
+                                    )
+                                    if (canAdd) Text("Tap the map to add a waypoint.", style = MaterialTheme.typography.bodyMedium)
+                                }
                                 item {
                                     WaypointActions(canAdd, !busy, { editing = -1 }, { picker.launch(arrayOf("*/*")) })
                                     OutlinedButton(onClick = { sweepSettings = true }, enabled = !busy && !mock.active && points.size >= 2) {

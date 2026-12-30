@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -82,6 +83,7 @@ internal fun ExperimentScreen(
     onStop: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf("Trial") }
+    var walkingMap by rememberSaveable { mutableStateOf(false) }
     var source by rememberSaveable { mutableStateOf("Fences") }
     val tabState = rememberSaveableStateHolder()
     val tabs = listOf("Trial", "Fences", "Simulate", "Alerts", "Logs")
@@ -92,6 +94,18 @@ internal fun ExperimentScreen(
     val currentTrial = trial?.trial
     val isOpen = currentTrial != null && currentTrial.stoppedAtMillis == null
 
+    if (walkingMap && currentTrial != null && trial != null) {
+        val stride = ((trial.fixCount + 499) / 500).coerceAtLeast(1)
+        val trail by androidx.compose.runtime.remember(currentTrial.id, stride) {
+            model.historyTrail(currentTrial.id, stride)
+        }.collectAsStateWithLifecycle(initialValue = emptyList())
+        WalkingMapDialog(
+            fences = fenceMapOverlays(trial, fences).circles,
+            position = trial.fixes.firstOrNull()?.let { com.geofencelab.probe.MockCoordinates(it.latitude, it.longitude) },
+            trail = trail,
+            onClose = { walkingMap = false },
+        )
+    }
     MaterialTheme {
         Surface(modifier = Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
@@ -205,6 +219,9 @@ internal fun ExperimentScreen(
                                         SessionState.STOPPED -> "Stopped"
                                     }
                                     Text(sessionLabel)
+                                    if (currentTrial.state == SessionState.ACTIVE && tab == "Trial") {
+                                        OutlinedButton(onClick = { walkingMap = true }) { Text("Walking map") }
+                                    }
                                     currentTrial.recordingProfile?.let { profile ->
                                         val name = RecordingProfile.entries.find { it.name == profile }?.label ?: profile
                                         Text(if (currentTrial.recordingActive) "Recording · $name" else "Location recording ended · $name")

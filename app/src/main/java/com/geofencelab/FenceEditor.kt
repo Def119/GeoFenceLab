@@ -2,7 +2,6 @@ package com.geofencelab
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -38,7 +36,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,9 +43,6 @@ import androidx.compose.ui.unit.dp
 import com.geofencelab.experiment.FenceDefinition
 import com.geofencelab.experiment.MAX_FENCES
 import com.geofencelab.experiment.SavedFencePreset
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.min
 
 private data class FenceEdit(val index: Int?, val fence: FenceDefinition)
 
@@ -67,10 +61,13 @@ internal fun FenceEditor(
     val nextLabel = "Fence ${(1..MAX_FENCES + 1).first { number -> fences.none { it.label == "Fence $number" } }}"
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Fence editor", style = MaterialTheme.typography.titleLarge)
-        Text("Tap the offline preview to place a fence, or enter its coordinates.")
-        FencePreview(fences) { latitude, longitude ->
-            if (!busy && fences.size < MAX_FENCES) edit = FenceEdit(null, FenceDefinition(nextLabel, latitude, longitude))
-        }
+        Text("Tap the map to place a fence.")
+        WalkingMapDialog(
+            fences = fenceMapOverlays(null, fences).circles,
+            onPlace = if (!busy && fences.size < MAX_FENCES) ({ latitude, longitude ->
+                edit = FenceEdit(null, FenceDefinition(nextLabel, latitude, longitude))
+            }) else null,
+        )
         fences.forEachIndexed { index, fence ->
             OutlinedButton(onClick = { edit = FenceEdit(index, fence) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
                 Text("${fence.label} · ${fence.radiusMeters} m")
@@ -240,53 +237,4 @@ private fun FenceEditDialog(
 @Composable
 private fun FenceField(label: String, value: String, onChange: (String) -> Unit) {
     OutlinedTextField(value, onChange, label = { Text(label) }, singleLine = true, modifier = Modifier.fillMaxWidth())
-}
-
-@Composable
-private fun FencePreview(fences: List<FenceDefinition>, onPlace: (Double, Double) -> Unit) {
-    val place by rememberUpdatedState(onPlace)
-    val anchor = fences.firstOrNull()
-    val lat = anchor?.latitude ?: 0.0
-    val lon = anchor?.longitude ?: 0.0
-    val metersPerDegree = 111_195.0
-    val lonScale = metersPerDegree * cos(Math.toRadians(lat)).coerceAtLeast(0.001)
-    fun east(longitude: Double) = ((longitude - lon + 540) % 360 - 180) * lonScale
-    fun north(latitude: Double) = (latitude - lat) * metersPerDegree
-    val extent = fences.maxOfOrNull {
-        maxOf(abs(east(it.longitude)), abs(north(it.latitude))) + it.radiusMeters
-    }?.coerceAtLeast(500.0) ?: 500.0
-    val color = MaterialTheme.colorScheme.primary
-    val background = MaterialTheme.colorScheme.surfaceVariant
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    Canvas(
-        Modifier.fillMaxWidth().height(200.dp)
-            .semantics { contentDescription = "Offline preview of ${fences.size} fence circles" }
-            .pointerInput(lat, lon, extent, fences.size) {
-                detectTapGestures { point ->
-                    val scale = min(size.width, size.height) * 0.45 / extent
-                    val latitude = (lat + (size.height / 2.0 - point.y) / scale / metersPerDegree).coerceIn(-90.0, 90.0)
-                    val longitude = lon + (point.x - size.width / 2.0) / scale / lonScale
-                    place(latitude, ((longitude + 180) % 360 + 360) % 360 - 180)
-                }
-            },
-    ) {
-        drawRect(background)
-        for (index in 1..4) {
-            val x = size.width * index / 5
-            val y = size.height * index / 5
-            drawLine(grid, Offset(x, 0f), Offset(x, size.height))
-            drawLine(grid, Offset(0f, y), Offset(size.width, y))
-        }
-        val scale = min(size.width, size.height) * 0.45 / extent
-        fences.forEach { fence ->
-            val point = Offset(
-                center.x + (east(fence.longitude) * scale).toFloat(),
-                center.y - (north(fence.latitude) * scale).toFloat(),
-            )
-            val radius = (fence.radiusMeters * scale).toFloat()
-            drawCircle(color.copy(alpha = 0.18f), radius, point)
-            drawCircle(color, radius, point, style = Stroke(width = 2.dp.toPx()))
-            drawCircle(color, 3.dp.toPx(), point)
-        }
-    }
 }
