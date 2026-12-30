@@ -71,6 +71,8 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
     val draftFences by model.fences.collectAsStateWithLifecycle()
     val error by model.error.collectAsStateWithLifecycle()
     val writing by model.busy.collectAsStateWithLifecycle()
+    val sweep by model.sweep.collectAsStateWithLifecycle()
+    var sweepSettings by rememberSaveable { mutableStateOf(false) }
     val playback by model.mockProbe.playback.collectAsStateWithLifecycle()
     val mock by model.mockProbe.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -146,7 +148,7 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                 RoutePlaybackControls(
                     points, playback, model.mockProbe,
                     writing || mock.active || mock.busy, activeTrial?.id, model::loadScenario,
-                    visible = tab != "Manual",
+                    visible = tab != "Manual", sweeping = sweep?.running == true,
                 )
                 if (tab != "Manual" && !playback.inProgress) {
                     if (mock.active) Button(onClick = model.mockProbe::stop, modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -172,7 +174,8 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                         contentPadding = PaddingValues(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        if (writing) item { Text("Reading route…") }
+                        if (sweep != null && tab != "Manual") item { sweep?.message?.let { Text(it) } }
+                        if (writing && sweep?.running != true) item { Text("Working…") }
                         error?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.error) } }
                         when (tab) {
                             "Map" -> {
@@ -197,6 +200,9 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                                 } else item { Text("Enter a starting coordinate or import a route to open the map.") }
                                 item {
                                     WaypointActions(canAdd, !busy, { editing = -1 }, { picker.launch(arrayOf("*/*")) })
+                                    OutlinedButton(onClick = { sweepSettings = true }, enabled = !busy && !mock.active && points.size >= 2) {
+                                        Text("Run sweep")
+                                    }
                                     if (points.isNotEmpty()) Text("Waypoints", style = MaterialTheme.typography.titleSmall)
                                 }
                                 itemsIndexed(points) { index, waypoint ->
@@ -269,6 +275,10 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                     }
                 }
             }
+        }
+        if (sweepSettings) SweepSettingsDialog(onClose = { sweepSettings = false }) { speeds, radii, repeats, hold ->
+            sweepSettings = false
+            model.startSweep(speeds, radii, repeats, hold)
         }
         editing?.let { index ->
             val initial = points.getOrNull(index) ?: points.lastOrNull()?.copy(waitSeconds = 0)

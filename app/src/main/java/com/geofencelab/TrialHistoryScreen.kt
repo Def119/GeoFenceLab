@@ -33,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.geofencelab.experiment.TimelineEvent
@@ -46,29 +49,66 @@ private const val TRAIL_POINT_TARGET = 500
 @Composable
 internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit, openRoute: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectingRuns by rememberSaveable { mutableStateOf(false) }
+    var compareIds by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var reviewingRuns by rememberSaveable { mutableStateOf(false) }
     var visibleLimit by rememberSaveable { mutableIntStateOf(HISTORY_PAGE_SIZE) }
     val id = selectedId
-    val back = { if (selectedId != null) selectedId = null else exit() }
+    val back = {
+        when {
+            reviewingRuns -> reviewingRuns = false
+            selectingRuns -> { selectingRuns = false; compareIds = arrayListOf() }
+            selectedId != null -> selectedId = null
+            else -> exit()
+        }
+    }
     BackHandler(onBack = back)
 
     MaterialTheme {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 20.dp)) {
-                OutlinedButton(onClick = back) { Text(if (id == null) "Back to recorder" else "Back to history") }
-                if (id == null) {
+                OutlinedButton(onClick = back) {
+                    Text(if (id == null && !selectingRuns) "Back to recorder" else "Back to history")
+                }
+                if (reviewingRuns) {
+                    RunComparisonScreen(compareIds, model)
+                } else if (id == null) {
                     val history by remember(visibleLimit) { model.history(visibleLimit) }
                         .collectAsStateWithLifecycle(initialValue = null)
                     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         item {
                             Text("Trial history", style = MaterialTheme.typography.headlineMedium)
                             if (history?.isEmpty() == true) Text("No stopped trials yet.")
+                            if (selectingRuns) {
+                                Text("Choose two trials to compare.")
+                                Button(onClick = { reviewingRuns = true }, enabled = compareIds.size == 2) {
+                                    Text("Compare selected runs")
+                                }
+                            } else if ((history?.size ?: 0) >= 2) {
+                                OutlinedButton(onClick = { selectingRuns = true }) { Text("Compare runs") }
+                            }
                         }
                         items(history.orEmpty().take(visibleLimit), key = { it.id }) { trial ->
                             Column(
-                                Modifier.fillMaxWidth().clickable { selectedId = trial.id }.padding(vertical = 8.dp),
+                                Modifier.fillMaxWidth()
+                                    .semantics { if (selectingRuns) selected = trial.id in compareIds }
+                                    .clickable(
+                                        enabled = !selectingRuns || trial.id in compareIds || compareIds.size < 2,
+                                        role = Role.Button,
+                                        onClickLabel = if (selectingRuns) "Toggle trial selection" else "Open trial",
+                                    ) {
+                                    if (selectingRuns) {
+                                        compareIds = ArrayList(if (trial.id in compareIds) compareIds - trial.id else compareIds + trial.id)
+                                    } else {
+                                        selectedId = trial.id
+                                    }
+                                }.padding(vertical = 8.dp),
                             ) {
                                 Text(formatTime(trial.startedAtMillis), style = MaterialTheme.typography.titleMedium)
-                                Text(trial.recordingProfile?.replace('_', ' ')?.lowercase() ?: "Fence monitoring")
+                                Text(trial.sweepLabel ?: trial.recordingProfile?.replace('_', ' ')?.lowercase() ?: "Fence monitoring")
+                                if (selectingRuns && trial.id in compareIds) {
+                                    Text("Selected as run ${compareIds.indexOf(trial.id) + 1}", color = MaterialTheme.colorScheme.primary)
+                                }
                             }
                             HorizontalDivider()
                         }
@@ -86,6 +126,11 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit, op
 
 @Composable
 private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () -> Unit, openRoute: () -> Unit) {
+    var comparing by rememberSaveable { mutableStateOf(false) }
+    if (comparing) {
+        TrialComparisonScreen(id, model) { comparing = false }
+        return
+    }
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var focused by rememberSaveable { mutableStateOf<String?>(null) }
@@ -137,6 +182,9 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(formatTime(current.startedAtMillis), style = MaterialTheme.typography.titleLarge)
         Text("Stopped ${current.stoppedAtMillis?.let(::formatTime).orEmpty()}")
+        current.sweepLabel?.let { Text(it) }
+        if (current.sweepId != null) current.recordingIssue?.let { Text(it) }
+        OutlinedButton(onClick = { comparing = true }) { Text("Compare fences") }
         counts?.let {
             Text("Callback batches · Enter ${it.enter} · Exit ${it.exit} · Dwell ${it.dwell}")
             Text("${it.errors} errors · ${it.unknown} unknown · ${it.fixes} fixes · ${it.notifications} notifications")
@@ -167,7 +215,9 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
             items(events, key = { it.key }) { event ->
                 val active = focused == event.key
                 Column(
-                    Modifier.fillMaxWidth().clickable { focused = if (active) null else event.key }
+                    Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = if (active) "Hide event details" else "Show event details") {
+                        focused = if (active) null else event.key
+                    }
                         .padding(vertical = 8.dp),
                 ) {
                     LogEventRow(

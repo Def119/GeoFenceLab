@@ -4,6 +4,8 @@ plugins {
     id 'com.google.devtools.ksp'
 }
 
+def releasePreview = providers.gradleProperty('releasePreview').isPresent()
+
 android {
     namespace 'com.geofencelab'
     compileSdk 37
@@ -15,8 +17,19 @@ android {
         targetSdk 36
         versionCode 1
         versionName '0.1.0'
+        manifestPlaceholders = [applicationLabel: '@string/app_name']
 
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+    }
+
+    buildTypes {
+        release {
+            if (releasePreview) {
+                applicationIdSuffix '.releasepreview'
+                manifestPlaceholders = [applicationLabel: 'GeoFenceLab Release Preview']
+                signingConfig signingConfigs.debug
+            }
+        }
     }
 
     buildFeatures {

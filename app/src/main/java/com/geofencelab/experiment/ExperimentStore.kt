@@ -37,6 +37,8 @@ data class Trial(
     val recordingProfile: String? = null,
     @ColumnInfo(defaultValue = "0") val recordingActive: Boolean = false,
     val recordingIssue: String? = null,
+    val sweepId: String? = null,
+    val sweepLabel: String? = null,
 )
 
 @Entity(
@@ -199,6 +201,14 @@ abstract class ExperimentDao {
         }
     }
 
+    @Transaction
+    open suspend fun appendSimulationFix(fix: RecordedFix) {
+        val trial = activeTrial()
+        if (trial?.id == fix.trialId && trial.state == SessionState.ACTIVE && !trial.recordingActive) {
+            insertFixes(listOf(fix))
+        }
+    }
+
     @Update
     abstract suspend fun updateTrial(trial: Trial)
 
@@ -294,6 +304,13 @@ abstract class ExperimentDao {
     """)
     internal abstract suspend fun recordedRoute(id: String, limit: Int): List<RecordedFix>
 
+    @Query("""
+        SELECT f.* FROM RecordedFix f JOIN Trial t ON t.id = f.trialId
+        WHERE f.trialId = :id AND t.state = 'STOPPED' AND f.mock = :mock
+        ORDER BY f.fixElapsedNanos, f.id LIMIT :limit
+    """)
+    internal abstract suspend fun exactRoute(id: String, mock: Boolean, limit: Int): List<RecordedFix>
+
     @Query("SELECT EXISTS(SELECT 1 FROM Trial WHERE id = :id AND state = 'STOPPED')")
     internal abstract suspend fun isClosed(id: String): Boolean
 
@@ -347,8 +364,8 @@ abstract class ExperimentDao {
 
 @Database(
     entities = [Trial::class, FenceAttempt::class, CallbackBatch::class, NotificationObservation::class, SavedFencePreset::class, RecordedFix::class, NotificationCoverage::class],
-    version = 6,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)],
+    version = 7,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)],
     exportSchema = true,
 )
 abstract class ExperimentStore : RoomDatabase() {

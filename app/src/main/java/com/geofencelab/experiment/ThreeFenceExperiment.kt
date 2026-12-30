@@ -65,14 +65,20 @@ internal class ThreeFenceExperiment(
     )
 
     @SuppressLint("MissingPermission")
-    suspend fun start(fences: List<FenceDefinition>) = withContext(NonCancellable + Dispatchers.IO) {
+    suspend fun start(
+        fences: List<FenceDefinition>,
+        trialId: String = UUID.randomUUID().toString(),
+        sweepId: String? = null,
+        sweepLabel: String? = null,
+    ) = withContext(NonCancellable + Dispatchers.IO) {
         operation.withLock {
             check(RecorderCapabilities.read(context).ready) {
                 "Resolve the location and Play services requirements before registering fences."
             }
             val now = clock.now()
             dao.maintain(processId, now.wallMillis - RETENTION_MILLIS)
-            val trial = Trial(UUID.randomUUID().toString(), now.wallMillis, now.elapsedMillis, processId = processId)
+            val trial = Trial(trialId, now.wallMillis, now.elapsedMillis, processId = processId,
+                sweepId = sweepId, sweepLabel = sweepLabel)
             validateFences(fences)
             val attempts = fences.mapIndexed { index, fence ->
                 FenceAttempt(

@@ -1,6 +1,7 @@
 package com.geofencelab
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -24,6 +25,8 @@ import com.geofencelab.experiment.RecorderCapabilities
 import com.geofencelab.probe.NotificationProbe
 import com.geofencelab.probe.RoutePlaybackService
 
+// Uses ComponentActivity's result registry directly and has no Fragment dependency.
+@SuppressLint("InvalidFragmentVersionForActivityResult")
 class MainActivity : ComponentActivity() {
     private val model: ExperimentViewModel by viewModels()
     private var openRoute by mutableStateOf(false)

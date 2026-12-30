@@ -110,3 +110,25 @@ Choose **Repeat** or **Reverse** before starting. Under **Settings**, set report
 **Logs → Injections** keeps the last 120 entries and distinguishes planned offsets, submissions, acceptance and planned gaps. The counters show accepted fixes and ticks skipped due to delays. **Logs → Fences** shows Android reference callbacks received since playback started when a fence trial was active. Playback sends mock fixes. Alerts depend on the target app's own behavior. Edit waypoints in the list below the map or use **Manual** to send individual mock fixes. Use **Stop playback** to clear mock mode. Leaving the route editor ends playback. Pressing Home keeps playback running in a location foreground service. Allow app notifications to use **Pause**, **Resume**, and **Stop** from the playback notification. Real location recording and mock injection cannot run concurrently.
 
 Name and save a scenario to keep its route, waypoint speeds and waits, and playback settings on this device. Unsaved edits and recent injection logs are held in memory. If Android interrupts a run, reopen GeoFenceLab to see the warning and let it retry mock-mode cleanup. Playback only restarts when you explicitly choose **Play route**.
+
+### Run repeated trials
+
+Open **Simulate → Run sweep** with a route loaded. Enter one or more speeds and fence radii, a repetition count, and an optional observation hold at the last waypoint. The first waypoint must be outside the largest chosen radius for every fence, with room for the reported location accuracy.
+
+The sweep uses the fence draft when available, or the registered fences from the last trial. Stop any open fence trial, then keep GeoFenceLab open between runs. Each run uses fresh fence IDs and is saved to **History** with its speed, radius, and repetition. **Stop sweep** ends the current run and skips the remaining combinations.
+
+### Compare and export saved trials
+
+Open **History → Compare runs** to select two stopped trials and compare their results. Export a redacted JSON or CSV report from that comparison or from **Compare fences** on a single trial. These reports omit names, package identifiers, and precise coordinates.
+
+To share the actual route, open **Compare fences** on a single trial, choose the sample type, and confirm **Export exact route**. This saves the precise points as GPX, which you can reopen with **Import GPX/KML**.
+
+## Build a standalone release
+
+Run the release build with JDK 17 and Android build-tools 37.0.0.
+
+~~~powershell
+.\gradlew.bat :app:assembleRelease
+~~~
+
+Sign the generated app-release-unsigned.apk with your GeoFenceLab release key using Android build-tools apksigner. Verify the signed APK with apksigner verify before distributing it. Keep the same signing key for future upgrades. Use -PreleasePreview for a locally signed release preview that installs alongside an existing GeoFenceLab installation with its own app data.

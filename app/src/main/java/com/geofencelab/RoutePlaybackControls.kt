@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +55,7 @@ internal fun RoutePlaybackControls(
     referenceTrialId: String?,
     onLoad: (List<RouteWaypoint>) -> Unit,
     visible: Boolean,
+    sweeping: Boolean,
 ) {
     var repeat by rememberSaveable { mutableStateOf(false) }
     var reverse by rememberSaveable { mutableStateOf(false) }
@@ -93,7 +95,7 @@ internal fun RoutePlaybackControls(
     }
     if (visible) Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (!status.inProgress) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = {
                     try {
                         val options = options()
@@ -117,7 +119,7 @@ internal fun RoutePlaybackControls(
                 }
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 val paused = status.phase == PlaybackPhase.PAUSED
                 OutlinedButton(
                     onClick = probe::toggleRoutePause,
@@ -129,7 +131,7 @@ internal fun RoutePlaybackControls(
                     )
                 }
                 Button(onClick = probe::stop, enabled = status.phase != PlaybackPhase.STOPPING) {
-                    TransportButtonLabel(R.drawable.ic_stop, "Stop playback")
+                    TransportButtonLabel(R.drawable.ic_stop, if (sweeping) "Stop sweep" else "Stop playback")
                 }
             }
         }
