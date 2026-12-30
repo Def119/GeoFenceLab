@@ -132,3 +132,9 @@ Run the release build with JDK 17 and Android build-tools 37.0.0.
 ~~~
 
 Sign the generated app-release-unsigned.apk with your GeoFenceLab release key using Android build-tools apksigner. Verify the signed APK with apksigner verify before distributing it. Keep the same signing key for future upgrades. Use -PreleasePreview for a locally signed release preview that installs alongside an existing GeoFenceLab installation with its own app data.
+
+## Offline map downloads
+
+In Fences or Simulate, center the map on your testing area and tap Download local area. The default is a 2 km radius at zooms 13–16. Use the 1 km preset for a smaller area. Reopen a saved area without a network connection.
+
+For a custom build, edit app/src/main/java/com/geofencelab/OfflineMapDownloadConfig.kt and rebuild. OpenFreeMap's offline download terms still apply to custom builds.
