@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -79,6 +81,8 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
 
+internal class MapFocus(val point: MockCoordinates)
+
 @Composable
 internal fun WalkingMapDialog(
     fences: List<MockFenceOverlay>,
@@ -87,6 +91,8 @@ internal fun WalkingMapDialog(
     waypoints: List<MockCoordinates> = emptyList(),
     onPlace: ((Double, Double) -> Unit)? = null,
     onClose: (() -> Unit)? = null,
+    focus: MapFocus? = null,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -191,6 +197,7 @@ internal fun WalkingMapDialog(
                 style.addSource(GeoJsonSource("walking-fences"))
                 style.addSource(GeoJsonSource("walking-fence-centers"))
                 style.addSource(GeoJsonSource("walking-position"))
+                style.addSource(GeoJsonSource("walking-selection"))
                 style.addSource(GeoJsonSource("walking-trail"))
                 style.addSource(GeoJsonSource("walking-waypoints"))
                 style.addLayer(FillLayer("walking-fence-fill", "walking-fences")
@@ -201,6 +208,8 @@ internal fun WalkingMapDialog(
                     .withProperties(lineColor("#503288"), lineWidth(3f)))
                 style.addLayer(CircleLayer("walking-waypoint-dot", "walking-waypoints")
                     .withProperties(circleRadius(3f), circleColor("#503288"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(1f)))
+                style.addLayer(CircleLayer("walking-selection-ring", "walking-selection")
+                    .withProperties(circleRadius(9f), circleColor("#7056A8"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(3f)))
                 style.addLayer(CircleLayer("walking-position-dot", "walking-position")
                     .withProperties(circleRadius(6f), circleColor("#503288"), circleStrokeColor("#FFFFFF"), circleStrokeWidth(2f)))
                 styled = true
@@ -226,11 +235,25 @@ internal fun WalkingMapDialog(
         val loaded = map ?: return@LaunchedEffect
         if (pack.loading || initialCameraSet) return@LaunchedEffect
         initialCameraSet = true
+        if (focus != null) return@LaunchedEffect
         val initial = pack.bounds?.center ?: fences.firstOrNull()?.center?.let { LatLng(it.latitude, it.longitude) }
             ?: waypoints.firstOrNull()?.let { LatLng(it.latitude, it.longitude) }
             ?: position?.let { LatLng(it.latitude, it.longitude) } ?: LatLng(0.0, 0.0)
         val zoom = if (pack.bounds != null || fences.isNotEmpty() || waypoints.isNotEmpty() || position != null) 15.0 else 2.0
         loaded.moveCamera(CameraUpdateFactory.newLatLngZoom(initial, zoom))
+    }
+    LaunchedEffect(map, focus) {
+        val loaded = map ?: return@LaunchedEffect
+        val point = focus?.point ?: return@LaunchedEffect
+        val zoom = loaded.cameraPosition.zoom.coerceIn(15.0, 17.0)
+        loaded.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(point.latitude, point.longitude), zoom))
+    }
+    LaunchedEffect(styled, focus) {
+        if (!styled) return@LaunchedEffect
+        val selected = focus?.point?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) }
+        map?.style?.getSourceAs<GeoJsonSource>("walking-selection")?.setGeoJson(
+            FeatureCollection.fromFeatures(listOfNotNull(selected)),
+        )
     }
     LaunchedEffect(styled, fences, position, fix, trail, waypoints) {
         if (!styled) return@LaunchedEffect
@@ -286,11 +309,8 @@ internal fun WalkingMapDialog(
                 Text("Basemap")
                 Switch(checked = showBasemap, onCheckedChange = { showBasemap = it },
                     modifier = Modifier.semantics { contentDescription = "Show basemap" })
-                if (onPlace != null && fix != null) {
-                    TextButton(onClick = { fix?.let { onPlace(it.latitude, it.longitude) } }) { Text("Use current location") }
-                }
             }
-            Box(if (onClose == null) Modifier.fillMaxWidth().height(300.dp) else Modifier.fillMaxWidth().weight(1f)) {
+            Box(modifier.then(if (onClose == null) Modifier.fillMaxWidth().height(300.dp) else Modifier.fillMaxWidth().weight(1f))) {
                 AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
                 FloatingActionButton(
                     onClick = {
@@ -300,15 +320,7 @@ internal fun WalkingMapDialog(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
                         .semantics { contentDescription = "Current location" },
                 ) {
-                    val color = MaterialTheme.colorScheme.onPrimaryContainer
-                    Canvas(Modifier.size(24.dp)) {
-                        val r = size.minDimension * 0.30f
-                        drawCircle(color, r, style = Stroke(2.dp.toPx()))
-                        drawCircle(color, r * 0.40f)
-                        listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f)).forEach {
-                            drawLine(color, center + it * r, center + it * (r + 4.dp.toPx()), 2.dp.toPx())
-                        }
-                    }
+                    MapTargetIcon(24.dp)
                 }
             }
                 Text("OpenFreeMap • © OpenMapTiles • © OpenStreetMap contributors", style = MaterialTheme.typography.bodySmall)
@@ -370,4 +382,18 @@ private fun updateWalkingGrid(map: MapLibreMap) {
         }
     } else emptyList()
     map.style?.getSourceAs<GeoJsonSource>("walking-grid")?.setGeoJson(FeatureCollection.fromFeatures(lines))
+}
+
+@Composable
+internal fun MapTargetIcon(iconSize: Dp = 20.dp) {
+    val color = LocalContentColor.current
+    Canvas(Modifier.size(iconSize)) {
+        val radius = size.minDimension * 0.30f
+        val stroke = 1.8.dp.toPx()
+        drawCircle(color, radius, style = Stroke(stroke))
+        drawCircle(color, radius * 0.4f)
+        listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f)).forEach { direction ->
+            drawLine(color, center + direction * radius, center + direction * (size.minDimension * 0.47f), stroke)
+        }
+    }
 }

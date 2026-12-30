@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -49,6 +52,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,12 +65,17 @@ import com.geofencelab.probe.MockCoordinates
 import com.geofencelab.probe.MockReadiness
 import com.geofencelab.probe.RouteWaypoint
 import com.geofencelab.probe.previewRoute
+import kotlinx.coroutines.launch
 import java.text.NumberFormat
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
+internal fun RouteEditorScreen(
+    model: ExperimentViewModel,
+    onBack: () -> Unit,
+    onOpenFences: () -> Unit,
+) {
     val points by model.route.collectAsStateWithLifecycle()
     val trial by model.trial.collectAsStateWithLifecycle()
     val draftFences by model.fences.collectAsStateWithLifecycle()
@@ -102,6 +112,8 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
         uri?.let(model::importSimulationRoute)
     }
     val summary = remember(points) { previewRoute(points) }
+    var focusedWaypoint by remember(points) { mutableStateOf<Pair<Int, MapFocus>?>(null) }
+    val scope = rememberCoroutineScope()
     val mapPoints = remember(points) { points.map { it.point } }
     val overlays = remember(trial?.trial, trial?.attempts, draftFences) { fenceMapOverlays(trial, draftFences) }
     val canAdd = !busy && points.size < MAX_ROUTE_POINTS
@@ -148,6 +160,7 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                     points, playback, model.mockProbe,
                     writing || mock.active || mock.busy, activeTrial?.id, model::loadScenario,
                     visible = tab != "Manual", sweeping = sweep?.running == true,
+                    onOpenFences = onOpenFences,
                 )
                 if (tab != "Manual" && !playback.inProgress) {
                     if (mock.active) Button(onClick = model.mockProbe::stop, modifier = Modifier.padding(horizontal = 20.dp)) {
@@ -168,8 +181,10 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                     }
                 }
                 tabState.SaveableStateProvider(tab) {
+                    val listState = rememberLazyListState()
                     LazyColumn(
                         Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                        state = listState,
                         contentPadding = PaddingValues(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -193,6 +208,7 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                                         fences = overlays.circles,
                                         position = playback.point.takeIf { playback.inProgress },
                                         waypoints = mapPoints,
+                                        focus = focusedWaypoint?.second,
                                         onPlace = if (canAdd) ({ lat, lon ->
                                             model.editWaypoint(null, RouteWaypoint(MockCoordinates(lat, lon)))
                                         }) else null,
@@ -207,7 +223,16 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                                     if (points.isNotEmpty()) Text("Waypoints", style = MaterialTheme.typography.titleSmall)
                                 }
                                 itemsIndexed(points) { index, waypoint ->
+                                    val selectedWaypoint = focusedWaypoint?.first == index
                                     ListItem(
+                                        modifier = Modifier.semantics { selected = selectedWaypoint }
+                                            .clickable(role = Role.Button, onClickLabel = "Show on map") {
+                                                focusedWaypoint = index to MapFocus(waypoint.point)
+                                                val mapIndex = (if (sweep != null) 1 else 0) +
+                                                    (if (writing && sweep?.running != true) 1 else 0) +
+                                                    (if (error != null) 1 else 0) + 1
+                                                scope.launch { listState.scrollToItem(mapIndex) }
+                                            },
                                         supportingContent = {
                                             val speed = if (index < points.lastIndex) "${decimal(waypoint.speedKmh)} km/h · " else ""
                                             Column {
@@ -237,6 +262,9 @@ internal fun RouteEditorScreen(model: ExperimentViewModel, onBack: () -> Unit) {
                                     }
                                 }
                                 if (logSource == "Fences") {
+                                    item {
+                                        Text("Shows callbacks received since playback started for the trial that was active at the start. Main Logs shows all callbacks in the current trial.", style = MaterialTheme.typography.bodyMedium)
+                                    }
                                     if (callbacks.isEmpty()) item {
                                         Text(when {
                                             started == null -> "Play a route during an active fence trial to see callbacks here."

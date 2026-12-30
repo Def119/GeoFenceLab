@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -43,6 +45,9 @@ import androidx.compose.ui.unit.dp
 import com.geofencelab.experiment.FenceDefinition
 import com.geofencelab.experiment.MAX_FENCES
 import com.geofencelab.experiment.SavedFencePreset
+import com.geofencelab.probe.MockCoordinates
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 
 private data class FenceEdit(val index: Int?, val fence: FenceDefinition)
 
@@ -55,6 +60,9 @@ internal fun FenceEditor(
     busy: Boolean,
     onImport: () -> Unit,
 ) {
+    val mapRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var focus by remember(fences) { mutableStateOf<MapFocus?>(null) }
     var edit by remember { mutableStateOf<FenceEdit?>(null) }
     var removePreset by remember { mutableStateOf<SavedFencePreset?>(null) }
     var presetName by rememberSaveable { mutableStateOf("") }
@@ -64,13 +72,21 @@ internal fun FenceEditor(
         Text("Tap the map to place a fence.")
         WalkingMapDialog(
             fences = fenceMapOverlays(null, fences).circles,
+            focus = focus,
+            modifier = Modifier.bringIntoViewRequester(mapRequester),
             onPlace = if (!busy && fences.size < MAX_FENCES) ({ latitude, longitude ->
                 edit = FenceEdit(null, FenceDefinition(nextLabel, latitude, longitude))
             }) else null,
         )
         fences.forEachIndexed { index, fence ->
-            OutlinedButton(onClick = { edit = FenceEdit(index, fence) }, modifier = Modifier.fillMaxWidth(), enabled = !busy) {
-                Text("${fence.label} · ${fence.radiusMeters} m")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { edit = FenceEdit(index, fence) }, modifier = Modifier.weight(1f), enabled = !busy) {
+                    Text("${fence.label} · ${fence.radiusMeters} m")
+                }
+                LocateFenceButton(fence.label) {
+                    focus = MapFocus(MockCoordinates(fence.latitude, fence.longitude))
+                    scope.launch { mapRequester.bringIntoView() }
+                }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -138,6 +154,14 @@ internal fun FenceEditor(
             dismissButton = { TextButton(onClick = { removePreset = null }) { Text("Cancel") } },
         )
     }
+}
+
+@Composable
+internal fun LocateFenceButton(label: String, onClick: () -> Unit) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.semantics { contentDescription = "Locate $label on map" },
+    ) { MapTargetIcon() }
 }
 
 @Composable

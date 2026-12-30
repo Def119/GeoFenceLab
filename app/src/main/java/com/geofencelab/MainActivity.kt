@@ -70,12 +70,22 @@ class MainActivity : ComponentActivity() {
             val screenState = rememberSaveableStateHolder()
             var showHistory by rememberSaveable { mutableStateOf(false) }
             var showRoute by rememberSaveable { mutableStateOf(false) }
+            var recorderTab by rememberSaveable { mutableStateOf("Trial") }
+            val closeRoute = {
+                showRoute = false
+                openRoute = false
+                intent.removeExtra(RoutePlaybackService.OPEN_ROUTE)
+                Unit
+            }
             if (showRoute || openRoute) {
-                RouteEditorScreen(model) {
-                    showRoute = false
-                    openRoute = false
-                    intent.removeExtra(RoutePlaybackService.OPEN_ROUTE)
-                }
+                RouteEditorScreen(
+                    model = model,
+                    onBack = closeRoute,
+                    onOpenFences = {
+                        recorderTab = "Fences"
+                        closeRoute()
+                    },
+                )
                 return@setContent
             }
             if (showHistory) {
@@ -96,6 +106,8 @@ class MainActivity : ComponentActivity() {
             screenState.SaveableStateProvider("recorder") {
                 ExperimentScreen(
                     model = model,
+                    tab = recorderTab,
+                    onTabSelected = { recorderTab = it },
                     onOpenHistory = {
                         model.mockProbe.stop()
                         showHistory = true

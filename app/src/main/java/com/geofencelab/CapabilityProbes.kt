@@ -5,11 +5,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +59,9 @@ internal fun MockPointControls(
     var latitude by rememberSaveable { mutableStateOf("") }
     var longitude by rememberSaveable { mutableStateOf("") }
 
+    val mapRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
+    var focus by remember(overlays) { mutableStateOf<MapFocus?>(null) }
     var lastSyncedPoint by rememberSaveable { mutableStateOf<String?>(null) }
     fun updateCoordinates(point: MockCoordinates) {
         latitude = String.format(Locale.ROOT, "%.6f", point.latitude)
@@ -83,7 +90,6 @@ internal fun MockPointControls(
         }
         val entered = MockCoordinates.parse(latitude, longitude)
         val point = if (status.active) status.point ?: entered else entered ?: status.point
-        val anchor = point ?: overlays.firstOrNull()?.center
         Button(
             onClick = { probe.inject(latitude, longitude) },
             enabled = !status.busy && entered != null,
@@ -104,31 +110,43 @@ internal fun MockPointControls(
                 }
             }
         }
-        if (anchor != null) {
-            Text("Tap the offline grid to jump · North is up", style = MaterialTheme.typography.bodyMedium)
-            MockJumpMap(anchor, point != null, overlays, !status.busy) { destination ->
+        Text("Tap the map to inject a mock point.", style = MaterialTheme.typography.bodyMedium)
+        WalkingMapDialog(
+            fences = overlays,
+            position = point,
+            focus = focus,
+            modifier = Modifier.bringIntoViewRequester(mapRequester),
+            onPlace = if (!status.busy) ({ lat, lon ->
+                val destination = MockCoordinates(lat, lon)
+                focus = null
                 updateCoordinates(destination)
                 probe.inject(destination)
-            }
-            if (overlays.isNotEmpty()) {
-                Text(overlayLabel, style = MaterialTheme.typography.titleMedium)
-                if (point == null) Text("Tap the map or enter a point to check its distance from each fence.")
-                val distances = overlays.map { it to point?.let(it::distanceFromEdge) }
-                    .sortedBy { (_, edge) -> edge?.let { kotlin.math.abs(it) } ?: 0.0 }
-                var showAll by rememberSaveable { mutableStateOf(false) }
-                (if (showAll) distances else distances.take(3)).forEach { (fence, edge) ->
-                    val statusText = edge?.let {
-                        val distance = kotlin.math.abs(it).toInt()
-                        val side = if (it < 0) "inside" else "outside"
-                        " · ${fenceProximity(it).label} · $distance m $side"
-                    }.orEmpty()
-                    Text("${fence.label} · ${fence.radiusMeters} m radius$statusText")
+            }) else null,
+        )
+        if (overlays.isNotEmpty()) {
+            Text(overlayLabel, style = MaterialTheme.typography.titleMedium)
+            if (point == null) Text("Tap the map or enter a point to check its distance from each fence.")
+            val distances = overlays.map { it to point?.let(it::distanceFromEdge) }
+                .sortedBy { (_, edge) -> edge?.let { kotlin.math.abs(it) } ?: 0.0 }
+            var showAll by rememberSaveable { mutableStateOf(false) }
+            (if (showAll) distances else distances.take(3)).forEach { (fence, edge) ->
+                val statusText = edge?.let {
+                    val distance = kotlin.math.abs(it).toInt()
+                    val side = if (it < 0) "inside" else "outside"
+                    " · ${fenceProximity(it).label} · $distance m $side"
+                }.orEmpty()
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${fence.label} · ${fence.radiusMeters} m radius$statusText", Modifier.weight(1f))
+                    LocateFenceButton(fence.label) {
+                        focus = MapFocus(fence.center)
+                        scope.launch { mapRequester.bringIntoView() }
+                    }
                 }
-                if (distances.size > 3) {
-                    OutlinedButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Show nearest fences" else "Show all fences") }
-                }
-                if (point != null) Text("Near edge means within 25 m. Fence callbacks appear in Logs.", style = MaterialTheme.typography.bodyMedium)
             }
+            if (distances.size > 3) {
+                OutlinedButton(onClick = { showAll = !showAll }) { Text(if (showAll) "Show nearest fences" else "Show all fences") }
+            }
+            if (point != null) Text("Near edge means within 25 m. Manual fence callbacks appear in the main Logs tab.", style = MaterialTheme.typography.bodyMedium)
         }
         Text("Mock mode stops after 30 s or when you leave the app.", style = MaterialTheme.typography.bodyMedium)
         if (status.busy) Text("Updating mock mode…")

@@ -56,6 +56,7 @@ internal fun RoutePlaybackControls(
     onLoad: (List<RouteWaypoint>) -> Unit,
     visible: Boolean,
     sweeping: Boolean,
+    onOpenFences: () -> Unit,
 ) {
     var repeat by rememberSaveable { mutableStateOf(false) }
     var reverse by rememberSaveable { mutableStateOf(false) }
@@ -95,7 +96,10 @@ internal fun RoutePlaybackControls(
     }
     if (visible) Column(Modifier.padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (!status.inProgress) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
                 Button(onClick = {
                     try {
                         val options = options()
@@ -106,6 +110,15 @@ internal fun RoutePlaybackControls(
                     }
                 }, enabled = points.size >= 2 && !busy) {
                     TransportButtonLabel(R.drawable.ic_play, "Play route")
+                }
+                Text(
+                    if (referenceTrialId != null) "Fence trial active" else "No active fence trial",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (referenceTrialId != null) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (referenceTrialId == null) {
+                    TextButton(onClick = onOpenFences, enabled = !busy) { Text("Register fences") }
                 }
                 IconButton(onClick = { settings = true }, enabled = !busy) {
                     Icon(

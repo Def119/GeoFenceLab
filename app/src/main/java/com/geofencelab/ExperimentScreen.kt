@@ -64,6 +64,8 @@ internal fun ExperimentScreen(
     model: ExperimentViewModel,
     onOpenHistory: () -> Unit,
     onOpenRoute: () -> Unit,
+    tab: String,
+    onTabSelected: (String) -> Unit,
     fences: List<FenceDefinition>,
     presets: List<SavedFencePreset>,
     onImport: () -> Unit,
@@ -82,7 +84,6 @@ internal fun ExperimentScreen(
     onStart: (String, String) -> Unit,
     onStop: () -> Unit,
 ) {
-    var tab by rememberSaveable { mutableStateOf("Trial") }
     var walkingMap by rememberSaveable { mutableStateOf(false) }
     var source by rememberSaveable { mutableStateOf("Fences") }
     val tabState = rememberSaveableStateHolder()
@@ -126,7 +127,7 @@ internal fun ExperimentScreen(
                 }
                 PrimaryTabRow(selectedTabIndex = tabs.indexOf(tab).coerceAtLeast(0)) {
                     tabs.forEach { name ->
-                        Tab(selected = tab == name, onClick = { if (name == "Simulate") onOpenRoute() else tab = name }, text = { Text(name) })
+                        Tab(selected = tab == name, onClick = { if (name == "Simulate") onOpenRoute() else onTabSelected(name) }, text = { Text(name) })
                     }
                 }
                 Box(Modifier.weight(1f)) {

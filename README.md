@@ -30,9 +30,11 @@ Registration results and callback timestamps are saved in an app-private Room da
 
 ### Manual simulation
 
-Open **Mock**. In Android Developer options, select **GeoFenceLab** as the mock location app. Grant precise location and use **Check mock readiness**. Enter coordinates to inject directly, or use them as the starting center for a tap on the offline grid. The grid shows trial fence circles, draft circles before registration, or the last trial when no draft is loaded. The selected point is compared with each radius. Near edge means within 25 m of the boundary. For Android-delivered transitions, check Logs. A map tap fills the editable coordinate fields and injects that point. Once mock mode is active, use the arrow pad for 25 m steps. Each accepted step updates the same fields. **Hold position** sends the current point once per second.
+Open **Simulate → Manual**. In Android Developer options, select **GeoFenceLab** as the mock location app. Grant precise location and use **Check mock readiness**. Tap the map to fill the coordinate fields and inject a point, or enter coordinates and tap **Inject mock point**. Use the target icon beside a fence to center the map on it. The basemap toggle switches between map tiles and the coordinate grid. Once mock mode is active, the arrow pad moves in 25 m steps and **Hold position** sends the current point once per second.
 
 Mock mode lasts up to 30 seconds and attempts cleanup when you leave the app. Other apps using fused location can receive simulated fixes. **Emergency stop mock location** is available across the recorder tabs. If cleanup fails, retry Stop or deselect GeoFenceLab in Developer options, then use **Check fused fix** to verify that a non-mock fix is available.
+
+The main **Logs → Fences** shows registrations and Android callbacks for the current trial. **Simulate → Logs → Fences** shows callbacks received since playback started for the trial that was active at the start. **Simulate → Logs → Injections** shows playback fix attempts and acceptance times.
 
 ### Optional notification metadata
 
