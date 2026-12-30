@@ -28,11 +28,11 @@ Registration results and callback timestamps are saved in an app-private Room da
 
 ## Try the capability probes
 
-### Mock point
+### Manual simulation
 
-Enable Android Developer options and select **GeoFenceLab** as the mock location app. Grant precise location if you want to use **Check fused fix**. In **Mock point**, enter a synthetic point and tap **Inject mock point**. **Check fused fix** reports whether the fused provider returned a mock or non-mock fix. Use **Stop mock mode** to end early. The probe also attempts cleanup after 30 seconds or when the activity goes into the background.
+Open **Mock**. In Android Developer options, select **GeoFenceLab** as the mock location app. Grant precise location and use **Check mock readiness**. Enter coordinates to inject directly, or use them as the starting center for a tap on the offline grid. The grid shows trial fence circles, draft circles before registration, or the last trial when no draft is loaded. The selected point is compared with each radius. Near edge means within 25 m of the boundary. For Android-delivered transitions, check Logs. A map tap fills the editable coordinate fields and injects that point. Once mock mode is active, use the arrow pad for 25 m steps. Each accepted step updates the same fields. **Hold position** sends the current point once per second.
 
-A mock point can affect other apps that use fused location. If Stop cannot clear mock mode, retry it. If the app is interrupted and cannot finish cleanup, deselect GeoFenceLab in Developer options and verify normal location before relying on it.
+Mock mode lasts up to 30 seconds and attempts cleanup when you leave the app. Other apps using fused location can receive simulated fixes. **Emergency stop mock location** is available across the recorder tabs. If cleanup fails, retry Stop or deselect GeoFenceLab in Developer options, then use **Check fused fix** to verify that a non-mock fix is available.
 
 ### Optional notification metadata
 
@@ -92,4 +92,21 @@ Tap the floating **History** button and select a stopped trial. The offline map 
 Use **Delete trial** and confirm to remove the saved trial, locations, fence evidence and trial notification metadata. Open trials must be stopped before they can be deleted. Standalone notification observations and saved fence presets are kept.
 
 
-The recorder has five tabs. Use **Trial** for the three-fence fixture and recording controls, **Fences** for the editor and presets, **Mock** for a single injected point, **Alerts** for notification capture, and **Logs** for current trial evidence. Event rows show time and seconds from trial start when available. Tap **!** to see exact millisecond timing.
+The recorder has five tabs. Use **Trial** for the three-fence fixture and recording controls, **Fences** for the editor and presets, **Mock** for manual simulation, **Alerts** for notification capture, and **Logs** for current trial evidence. Event rows show time and seconds from trial start when available. Tap **!** to see exact millisecond timing.
+
+## Plan a simulation route
+
+Open **Simulate → Map**. Tap the offline route map to add waypoints. The map shows the registered trial fences and their radii alongside the route. When there is no active trial, it shows draft fences if available, or the last trial's fences. If there are no fences or waypoints to center the map, use **Add waypoint** to enter a starting coordinate. Edit a waypoint to set its wait and the speed for the segment leaving it. Use **Up**, **Down**, and **Remove** to adjust the order. The preview totals the segment distances, travel time and waypoint waits.
+
+**Import GPX/KML** loads a single connected GPX route, GPX track segment, or KML LineString. Files are limited to 1 MiB and routes to 2,000 points. Import replaces the current draft only after the complete file passes validation.
+
+To prepare a route from recorded fixes, select a stopped trial in **History**, then tap **Use trail as route**. Fixes are loaded in recorded order with editable default speeds and waits. The draft is kept while the app is open. Save a route under **Scenarios** to reopen it later, including its playback settings.
+
+
+### Play a route
+
+Choose **Repeat** or **Reverse** before starting. Under **Settings**, set reported accuracy, a seeded drift radius, and an optional interval for deliberately skipped fixes. Play uses a monotonic clock and targets one fix per second. A repeating route includes its last waypoint and starts the next pass one second later. Pause freezes route progress and sends no new fixes until Resume.
+
+**Logs → Injections** keeps the last 120 entries and distinguishes planned offsets, submissions, acceptance and planned gaps. The counters show accepted fixes and ticks skipped due to delays. **Logs → Fences** shows Android reference callbacks received since playback started when a fence trial was active. Playback sends mock fixes. Alerts depend on the target app's own behavior. Edit waypoints in the list below the map or use **Manual** to send individual mock fixes. Use **Stop playback** to clear mock mode. Leaving the route editor ends playback. Pressing Home keeps playback running in a location foreground service. Allow app notifications to use **Pause**, **Resume**, and **Stop** from the playback notification. Real location recording and mock injection cannot run concurrently.
+
+Name and save a scenario to keep its route, waypoint speeds and waits, and playback settings on this device. Unsaved edits and recent injection logs are held in memory. If Android interrupts a run, reopen GeoFenceLab to see the warning and let it retry mock-mode cleanup. Playback only restarts when you explicitly choose **Play route**.

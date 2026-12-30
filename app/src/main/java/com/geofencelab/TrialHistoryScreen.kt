@@ -44,7 +44,7 @@ private const val TIMELINE_PAGE_SIZE = 50
 private const val TRAIL_POINT_TARGET = 500
 
 @Composable
-internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit) {
+internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit, openRoute: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var visibleLimit by rememberSaveable { mutableIntStateOf(HISTORY_PAGE_SIZE) }
     val id = selectedId
@@ -77,7 +77,7 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit) {
                         }
                     }
                 } else {
-                    key(id) { TrialReview(id, model) { selectedId = null } }
+                    key(id) { TrialReview(id, model, onDeleted = { selectedId = null }, openRoute = openRoute) }
                 }
             }
         }
@@ -85,7 +85,7 @@ internal fun TrialHistoryScreen(model: ExperimentViewModel, exit: () -> Unit) {
 }
 
 @Composable
-private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () -> Unit) {
+private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () -> Unit, openRoute: () -> Unit) {
     var source by rememberSaveable { mutableStateOf<String?>(null) }
     var page by rememberSaveable { mutableIntStateOf(0) }
     var focused by rememberSaveable { mutableStateOf<String?>(null) }
@@ -183,6 +183,11 @@ private fun TrialReview(id: String, model: ExperimentViewModel, onDeleted: () ->
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if ((counts?.fixes ?: 0) >= 2) {
+            OutlinedButton(onClick = { model.prepareRecordedRoute(id, openRoute) }, enabled = !busy) {
+                Text("Use trail as route")
+            }
+        }
         OutlinedButton(onClick = { confirming = true }, enabled = !busy) { Text("Delete trial") }
     }
 

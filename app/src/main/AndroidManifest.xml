@@ -29,6 +29,8 @@
         </service>
         <service android:name=".experiment.LocationRecorderService"
             android:exported="false" android:foregroundServiceType="location" />
+        <service android:name=".probe.RoutePlaybackService"
+            android:exported="false" android:foregroundServiceType="location" />
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

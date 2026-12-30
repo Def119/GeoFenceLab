@@ -10,7 +10,7 @@ android {
     buildToolsVersion '37.0.0'
 
     defaultConfig {
-        applicationId 'com.geofencelab'
+        applicationId providers.gradleProperty('phaseTwoObserver').isPresent() ? 'com.geofencelab.phase2observer' : 'com.geofencelab'
         minSdk 24
         targetSdk 36
         versionCode 1
