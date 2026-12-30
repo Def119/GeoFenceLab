@@ -2,6 +2,7 @@ package com.geofencelab
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.net.ConnectivityManager
 import android.os.Bundle
 import android.view.MotionEvent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -110,6 +111,7 @@ internal fun WalkingMapDialog(
     var styled by remember { mutableStateOf(false) }
     var baseLayers by remember { mutableStateOf<List<String>>(emptyList()) }
     var fallback by remember { mutableStateOf(false) }
+    var outsideOfflineArea by remember { mutableStateOf(false) }
     var localZoom by remember { mutableStateOf(false) }
     var initialCameraSet by remember { mutableStateOf(false) }
     var radiusKm by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(OfflineMapDownloadConfig.DEFAULT_RADIUS_KM) }
@@ -119,6 +121,7 @@ internal fun WalkingMapDialog(
     var showBasemap by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(true) }
     val place by rememberUpdatedState(onPlace)
     val basemapVisible by rememberUpdatedState(showBasemap)
+    val offlineBounds by rememberUpdatedState(pack.bounds.takeIf { pack.complete })
 
     @SuppressLint("MissingPermission")
     fun locate() {
@@ -168,7 +171,11 @@ internal fun WalkingMapDialog(
             map = loaded
             loaded.addOnCameraIdleListener {
                 localZoom = loaded.cameraPosition.zoom >= 12.0
-                if (!basemapVisible || fallback) updateWalkingGrid(loaded)
+                val connectivity = context.getSystemService(ConnectivityManager::class.java)
+                val target = loaded.cameraPosition.target
+                outsideOfflineArea = connectivity.activeNetwork == null && target != null &&
+                    offlineBounds?.contains(target) == false
+                if (!basemapVisible || fallback || outsideOfflineArea) updateWalkingGrid(loaded)
             }
             loaded.addOnMapClickListener {
                 place?.invoke(it.latitude, it.longitude)
@@ -256,11 +263,11 @@ internal fun WalkingMapDialog(
         ))
     }
 
-    LaunchedEffect(styled, showBasemap, fallback) {
+    LaunchedEffect(styled, showBasemap, fallback, outsideOfflineArea) {
         if (!styled) return@LaunchedEffect
         val loaded = map ?: return@LaunchedEffect
         val style = loaded.style ?: return@LaunchedEffect
-        val showTiles = showBasemap && !fallback
+        val showTiles = showBasemap && !fallback && !outsideOfflineArea
         style.layers.filter { it.id in baseLayers }.forEach {
             it.setProperties(visibility(if (showTiles) "visible" else "none"))
         }
@@ -306,6 +313,7 @@ internal fun WalkingMapDialog(
             }
                 Text("OpenFreeMap • © OpenMapTiles • © OpenStreetMap contributors", style = MaterialTheme.typography.bodySmall)
                 if (fallback) Text("Basemap unavailable. You can still place and view fences.")
+                if (outsideOfflineArea) Text("Outside the saved map area. Showing the grid.")
                 if (fences.isNotEmpty()) Text(fences.take(3).joinToString(" · ") { "${it.label} ${it.radiusMeters} m" })
                 note?.let { Text(it) }
                 val status = when {
@@ -331,7 +339,7 @@ internal fun WalkingMapDialog(
                     } else if (pack.running) {
                         OutlinedButton(onClick = packs::pause) { Text("Pause download") }
                     } else {
-                        if (!pack.complete) OutlinedButton(onClick = packs::resume, enabled = !pack.loading) { Text("Resume download") }
+                        if (!pack.complete) OutlinedButton(onClick = packs::resume, enabled = !pack.loading && !OfflineDownloadBudget.reached(pack.tiles, pack.bytes)) { Text("Resume download") }
                         val savedBounds = pack.bounds
                         if (pack.complete && savedBounds != null) TextButton(onClick = {
                             map?.moveCamera(CameraUpdateFactory.newLatLngBounds(savedBounds, 32))

@@ -62,16 +62,22 @@ internal class WalkingMapPacks private constructor(context: Context) {
         if (mutableState.value.loading || mutableState.value.running || region != null) return
         val latitudeDelta = radiusKm * 1_000.0 / 111_195.0
         val longitudeDelta = latitudeDelta / cos(Math.toRadians(center.latitude))
-        if (kotlin.math.abs(center.latitude) > 80 || kotlin.math.abs(center.longitude) + longitudeDelta >= 180) {
+        if (kotlin.math.abs(center.latitude) + latitudeDelta > 80 || kotlin.math.abs(center.longitude) + longitudeDelta >= 180) {
             mutableState.value = mutableState.value.copy(message = "Choose an area farther from the poles or the date line.")
             return
         }
         val bounds = LatLngBounds.from(center.latitude + latitudeDelta, center.longitude + longitudeDelta,
             center.latitude - latitudeDelta, center.longitude - longitudeDelta)
+        val estimate = OfflineDownloadBudget.estimatedTiles(bounds.latitudeSouth, bounds.longitudeWest,
+            bounds.latitudeNorth, bounds.longitudeEast, OfflineMapDownloadConfig.MIN_ZOOM, OfflineMapDownloadConfig.MAX_ZOOM)
+        if (OfflineDownloadBudget.reached(estimate, 0)) {
+            mutableState.value = mutableState.value.copy(message = "This area is too large for an offline download.")
+            return
+        }
         mutableState.value = WalkingPackState(loading = false, running = true, bounds = bounds)
         val definition = OfflineTilePyramidRegionDefinition(WALKING_MAP_STYLE, bounds, OfflineMapDownloadConfig.MIN_ZOOM.toDouble(), OfflineMapDownloadConfig.MAX_ZOOM.toDouble(), 1f, false)
         manager.createOfflineRegion(definition, metadata, object : OfflineManager.CreateOfflineRegionCallback {
-            override fun onCreate(offlineRegion: OfflineRegion) = attach(offlineRegion, true)
+            override fun onCreate(offlineRegion: OfflineRegion) = attach(offlineRegion, mutableState.value.running)
             override fun onError(error: String) {
                 mutableState.value = WalkingPackState(loading = false, message = "Could not start map download.")
             }
@@ -80,7 +86,10 @@ internal class WalkingMapPacks private constructor(context: Context) {
 
     fun resume() {
         val saved = region ?: return
-        if (!mutableState.value.running && !mutableState.value.complete) attach(saved, true)
+        val current = mutableState.value
+        if (!current.loading && !current.running && !current.complete &&
+            !OfflineDownloadBudget.reached(current.tiles, current.bytes)
+        ) attach(saved, true)
     }
 
     private fun attach(saved: OfflineRegion, start: Boolean) {
@@ -90,7 +99,7 @@ internal class WalkingMapPacks private constructor(context: Context) {
         fun update(status: OfflineRegionStatus) {
             if (region !== saved) return
             // Leave headroom for requests already in flight and non-tile resources.
-            val guardReached = status.completedTileCount >= 2_500 || status.completedResourceSize >= 40_000_000
+            val guardReached = OfflineDownloadBudget.reached(status.completedTileCount, status.completedResourceSize)
             if (status.isComplete || guardReached) saved.setDownloadState(OfflineRegion.STATE_INACTIVE)
             mutableState.value = WalkingPackState(loading = false,
                 running = start && !status.isComplete && !guardReached && mutableState.value.running,
@@ -108,9 +117,12 @@ internal class WalkingMapPacks private constructor(context: Context) {
             override fun onError(error: OfflineRegionError) = failed()
             override fun mapboxTileCountLimitExceeded(limit: Long) = failed()
         })
-        if (start) saved.setDownloadState(OfflineRegion.STATE_ACTIVE)
         saved.getStatus(object : OfflineRegion.OfflineRegionStatusCallback {
-            override fun onStatus(status: OfflineRegionStatus?) { if (status != null) update(status) else failed() }
+            override fun onStatus(status: OfflineRegionStatus?) {
+                if (status == null) { failed(); return }
+                update(status)
+                if (region === saved && mutableState.value.running) saved.setDownloadState(OfflineRegion.STATE_ACTIVE)
+            }
             override fun onError(error: String?) = failed()
         })
     }
