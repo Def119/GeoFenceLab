@@ -36,6 +36,7 @@ internal class WalkingMapPacks private constructor(context: Context) {
     val state = mutableState.asStateFlow()
     private var region: OfflineRegion? = null
     private val manager: OfflineManager
+    private val quota = OpenFreeMapQuota(app.getSharedPreferences("walking-map-quota", Context.MODE_PRIVATE))
 
     init {
         MapLibre.getInstance(app)
@@ -44,7 +45,7 @@ internal class WalkingMapPacks private constructor(context: Context) {
             .dispatcher(Dispatcher().apply { maxRequests = 4; maxRequestsPerHost = 4 })
             .addInterceptor { chain ->
                 chain.proceed(chain.request().newBuilder().header("User-Agent", "GeoFenceLab Android (com.geofencelab)").build())
-            }.build())
+            }.addNetworkInterceptor(quota).build())
         manager = OfflineManager.getInstance(app)
         manager.listOfflineRegions(object : OfflineManager.ListOfflineRegionsCallback {
             override fun onList(offlineRegions: Array<OfflineRegion>?) {
@@ -77,7 +78,10 @@ internal class WalkingMapPacks private constructor(context: Context) {
         mutableState.value = WalkingPackState(loading = false, running = true, bounds = bounds)
         val definition = OfflineTilePyramidRegionDefinition(WALKING_MAP_STYLE, bounds, OfflineMapDownloadConfig.MIN_ZOOM.toDouble(), OfflineMapDownloadConfig.MAX_ZOOM.toDouble(), 1f, false)
         manager.createOfflineRegion(definition, metadata, object : OfflineManager.CreateOfflineRegionCallback {
-            override fun onCreate(offlineRegion: OfflineRegion) = attach(offlineRegion, mutableState.value.running)
+            override fun onCreate(offlineRegion: OfflineRegion) {
+                val trackingReady = runCatching { quota.create(offlineRegion.id) }.isSuccess
+                attach(offlineRegion, trackingReady && mutableState.value.running)
+            }
             override fun onError(error: String) {
                 mutableState.value = WalkingPackState(loading = false, message = "Could not start map download.")
             }
@@ -100,7 +104,10 @@ internal class WalkingMapPacks private constructor(context: Context) {
             if (region !== saved) return
             // Leave headroom for requests already in flight and non-tile resources.
             val guardReached = OfflineDownloadBudget.reached(status.completedTileCount, status.completedResourceSize)
-            if (status.isComplete || guardReached) saved.setDownloadState(OfflineRegion.STATE_INACTIVE)
+            if (status.isComplete || guardReached) {
+                saved.setDownloadState(OfflineRegion.STATE_INACTIVE)
+                quota.pause()
+            }
             mutableState.value = WalkingPackState(loading = false,
                 running = start && !status.isComplete && !guardReached && mutableState.value.running,
                 complete = status.isComplete && !guardReached, bounds = bounds,
@@ -110,7 +117,10 @@ internal class WalkingMapPacks private constructor(context: Context) {
         }
         fun failed() {
             saved.setDownloadState(OfflineRegion.STATE_INACTIVE)
-            mutableState.value = mutableState.value.copy(running = false, message = "Download paused. Check your connection and retry.")
+            quota.pause()
+            mutableState.value = mutableState.value.copy(running = false,
+                message = if (quota.exhausted(saved.id)) "Offline download limit reached. Remove this area and choose a smaller one."
+                else "Download paused. Check your connection and retry.")
         }
         saved.setObserver(object : OfflineRegion.OfflineRegionObserver {
             override fun onStatusChanged(status: OfflineRegionStatus) = update(status)
@@ -121,7 +131,11 @@ internal class WalkingMapPacks private constructor(context: Context) {
             override fun onStatus(status: OfflineRegionStatus?) {
                 if (status == null) { failed(); return }
                 update(status)
-                if (region === saved && mutableState.value.running) saved.setDownloadState(OfflineRegion.STATE_ACTIVE)
+                if (region === saved && mutableState.value.running) {
+                    if (quota.activate(saved.id)) saved.setDownloadState(OfflineRegion.STATE_ACTIVE)
+                    else mutableState.value = mutableState.value.copy(running = false,
+                        message = "Download cannot resume within the provider budget. Remove this area and try again.")
+                }
             }
             override fun onError(error: String?) = failed()
         })
@@ -129,6 +143,7 @@ internal class WalkingMapPacks private constructor(context: Context) {
 
     fun pause() {
         region?.setDownloadState(OfflineRegion.STATE_INACTIVE)
+        quota.pause()
         mutableState.value = mutableState.value.copy(running = false)
     }
 
