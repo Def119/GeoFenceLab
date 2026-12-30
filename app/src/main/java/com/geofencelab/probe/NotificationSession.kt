@@ -2,12 +2,16 @@ package com.geofencelab.probe
 
 internal const val MAX_NOTIFICATION_EVENTS = 100
 
-internal class NotificationSession(private val id: String, private val target: String) {
+internal class NotificationSession(
+    private val id: String,
+    private val target: String,
+    private val eventLimit: Int = MAX_NOTIFICATION_EVENTS,
+) {
     private val identities = mutableMapOf<String, Int>()
     private val posted = mutableSetOf<String>()
     private var count = 0
 
-    val isFull: Boolean get() = count >= MAX_NOTIFICATION_EVENTS
+    val isFull: Boolean get() = count >= eventLimit
 
     fun observe(
         source: String,

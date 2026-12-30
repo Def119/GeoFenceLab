@@ -3,7 +3,6 @@ package com.geofencelab.experiment
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.location.GeofencingEvent
 import kotlinx.coroutines.CoroutineScope
@@ -37,15 +36,14 @@ internal fun decodeCallback(
 
 class FenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val wallMillis = System.currentTimeMillis()
-        val elapsedMillis = SystemClock.elapsedRealtime()
+        val received = AndroidRecorderClock.now()
         if (intent.action != ACTION || intent.data?.scheme != "geofencelab") return
         val trialId = intent.data?.schemeSpecificPart ?: return
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 withTimeout(5_000) {
-                    val batch = decodeCallback(intent, trialId, wallMillis, elapsedMillis)
+                    val batch = decodeCallback(intent, trialId, received.wallMillis, received.elapsedMillis)
                     if (batch == null) {
                         Log.w(TAG, "Received a geofence intent without an event")
                     } else {

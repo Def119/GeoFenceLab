@@ -2,27 +2,39 @@ package com.geofencelab
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.geofencelab.experiment.hasBackgroundLocation
-import com.geofencelab.experiment.hasFineLocation
+import com.geofencelab.experiment.RecorderCapabilities
 import com.geofencelab.probe.NotificationProbe
 
 class MainActivity : ComponentActivity() {
     private val model: ExperimentViewModel by viewModels()
-    private var precise by mutableStateOf(false)
-    private var background by mutableStateOf(false)
+    private var capabilities by mutableStateOf(RecorderCapabilities())
+
+    private var canPostNotifications by mutableStateOf(true)
+    private val requestNotifications = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        refreshPermissions()
+    }
+
+    private val importPreset = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        uri?.let(model::importPreset)
+    }
 
     private val requestForeground = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -34,30 +46,49 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(statusBarStyle = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT))
         setContent {
+            val screenState = rememberSaveableStateHolder()
+            var showHistory by rememberSaveable { mutableStateOf(false) }
+            if (showHistory) {
+                TrialHistoryScreen(model) { showHistory = false }
+                return@setContent
+            }
             val trial by model.trial.collectAsStateWithLifecycle()
             val busy by model.busy.collectAsStateWithLifecycle()
             val error by model.error.collectAsStateWithLifecycle()
             val mockStatus by model.mockProbe.status.collectAsStateWithLifecycle()
             val notificationStatus by NotificationProbe.status.collectAsStateWithLifecycle()
             val observations by model.notificationObservations.collectAsStateWithLifecycle()
-            ExperimentScreen(
-                mockStatus = mockStatus,
-                mockProbe = model.mockProbe,
-                notificationStatus = notificationStatus,
-                observations = observations,
-                openDeveloperOptions = { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
-                openNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-                trial = trial,
-                busy = busy,
-                error = error,
-                precise = precise,
-                background = background,
-                onGrantLocation = ::grantLocation,
-                onStart = model::start,
-                onStop = model::stop,
-            )
+            val fences by model.fences.collectAsStateWithLifecycle()
+            val presets by model.presets.collectAsStateWithLifecycle()
+            screenState.SaveableStateProvider("recorder") {
+                ExperimentScreen(
+                    model = model,
+                    onOpenHistory = { showHistory = true },
+                    fences = fences,
+                    presets = presets,
+                    onImport = { importPreset.launch(arrayOf("application/json", "text/plain")) },
+                    mockStatus = mockStatus,
+                    mockProbe = model.mockProbe,
+                    notificationStatus = notificationStatus,
+                    observations = observations,
+                    openDeveloperOptions = { startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)) },
+                    openNotificationAccess = { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+                    trial = trial,
+                    busy = busy,
+                    error = error,
+                    capabilities = capabilities,
+                    openLocationSettings = { startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+                    onGrantLocation = ::grantLocation,
+                    canPostNotifications = canPostNotifications,
+                    onGrantNotifications = {
+                        if (Build.VERSION.SDK_INT >= 33) requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    },
+                    onStart = model::start,
+                    onStop = model::stop,
+                )
+            }
         }
     }
 
@@ -72,13 +103,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun refreshPermissions() {
-        precise = hasFineLocation(this)
-        background = hasBackgroundLocation(this)
+        capabilities = RecorderCapabilities.read(this)
+        canPostNotifications = Build.VERSION.SDK_INT < 33 ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
     }
 
     private fun grantLocation() {
         when {
-            !precise -> requestForeground.launch(arrayOf(
+            !capabilities.precise -> requestForeground.launch(arrayOf(
                 Manifest.permission.ACCESS_FINE_LOCATION,
                 Manifest.permission.ACCESS_COARSE_LOCATION,
             ))
